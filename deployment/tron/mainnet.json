@@ -8,6 +8,42 @@
       "cancelled": "TKL6oM6jo484VuYPA7QN7ooE6BtXAaZzej",
       "tx": "8c74679218869fff896f47e990fbb5945cbfb6e000c0999c1339032e8661003f",
       "at": "2026-11-02T02:35:40.663Z"
+    },
+    {
+      "step": "deploy",
+      "contract": "IDRPController",
+      "implementation": "TENTFJuLRCVgDygrxxzTdLZ3RxkgL1ih9K",
+      "build": "deployment/builds/728126428/TENTFJuLRCVgDygrxxzTdLZ3RxkgL1ih9K.json",
+      "sourceCommit": "b4a0134a7751929e61b4777c82b572d85421bf61",
+      "delays": "48 hours",
+      "tx": "795c4692c64d1b49ba3036b61ee795744c3dea9311c69f2dd17f2b229f6dd689",
+      "at": "2026-11-02T03:40:04.764Z"
+    },
+    {
+      "step": "schedule",
+      "contract": "IDRPController",
+      "implementation": "TENTFJuLRCVgDygrxxzTdLZ3RxkgL1ih9K",
+      "executableAfter": "2026-11-04T03:44:06.000Z",
+      "tx": "1a5c8ea36e0652e9b3090249301aa3a7274a1c1d622d9411d2a186925eaebd31",
+      "at": "2026-11-02T03:45:02.753Z"
+    },
+    {
+      "step": "deploy",
+      "contract": "IDRP",
+      "implementation": "TQoCfEMrQdmw6YGwV62wcAKTUCBssSLwCA",
+      "build": "deployment/builds/728126428/TQoCfEMrQdmw6YGwV62wcAKTUCBssSLwCA.json",
+      "sourceCommit": "b4a0134a7751929e61b4777c82b572d85421bf61",
+      "delays": "48 hours",
+      "tx": "be39daac9ccd8dcd0749d823e41eff6a7eaf13eeb4234b2bbe487af5ca6048c9",
+      "at": "2026-11-02T03:48:26.814Z"
+    },
+    {
+      "step": "schedule",
+      "contract": "IDRP",
+      "implementation": "TQoCfEMrQdmw6YGwV62wcAKTUCBssSLwCA",
+      "executableAfter": "2026-11-06T00:20:09.000Z",
+      "tx": "3e04926ea503ad4dda4577005fbba8ca84b5b573e0bac7e7692e06c3bfa37cfd",
+      "at": "2026-11-04T00:21:03.801Z"
     }
   ]
 }
