@@ -19,7 +19,7 @@
  */
 import hre from "hardhat";
 import { ethers } from "ethers";
-import { tronNetwork, jsonRpc, base58Of, hexOf } from "./utils/tron-network";
+import { tronNetwork, jsonRpc, base58Of, hexOf, backoff, RETRY_ATTEMPTS } from "./utils/tron-network";
 import { DEFAULT_ADMIN_ROLE, hasRole } from "./utils/tron-steps";
 
 const MAX_RANGE = 5000; // TronGrid's limit per eth_getLogs
@@ -45,14 +45,16 @@ async function main() {
       let url = `${net.host}/v1/contracts/${proxy}/events?event_name=${ev}&limit=200&order_by=block_timestamp,asc`;
       for (let page = 0; page < 50 && url; page++) {
         let body: any = null;
-        for (let a = 0; a < 5 && !body; a++) {
+        let last: unknown;
+        for (let a = 0; a < RETRY_ATTEMPTS && !body; a++) {
+          if (a > 0) await backoff(a - 1, last);
           try {
             const r = await fetch(url, { headers: net.headers }).then((x) => x.json());
             if (r && Array.isArray(r.data)) body = r;
-          } catch { /* retry */ }
-          if (!body) await sleep(1000 * (a + 1));
+            else last = r;
+          } catch (e) { last = e; }
         }
-        if (!body) throw new Error(`TronGrid event index failed for ${ev}`);
+        if (!body) throw new Error(`TronGrid event index failed for ${ev}: ${JSON.stringify(last)}`);
         for (const e of body.data) if (typeof e.block_number === "number") blocks.push(e.block_number);
         url = body.meta?.links?.next ?? "";
         await sleep(300);

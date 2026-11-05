@@ -17,6 +17,7 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import hre from "hardhat";
+import { backoff, RETRY_ATTEMPTS } from "./utils/tron-network";
 
 const JSONRPC = "https://api.trongrid.io/jsonrpc";
 const IMPL_SLOT =
@@ -48,7 +49,8 @@ function tronToHex(address: string): string {
 
 async function rpc(method: string, params: unknown[]): Promise<string> {
   let last: unknown;
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt++) {
+    if (attempt > 0) await backoff(attempt - 1, last);
     try {
       const res = await fetch(JSONRPC, {
         method: "POST",
@@ -61,8 +63,6 @@ async function rpc(method: string, params: unknown[]): Promise<string> {
     } catch (e) {
       last = e;
     }
-    // TronGrid rate-limits the public quota.
-    await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
   }
   // A failed read must never pass as a match.
   throw new Error(`${method} failed after retries: ${JSON.stringify(last)}`);

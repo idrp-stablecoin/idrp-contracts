@@ -26,7 +26,7 @@
  *      and prints what was really used next to what was measured.
  */
 import type { TronNet } from "./tron-network";
-import { walletApi, jsonRpc } from "./tron-network";
+import { walletApi, jsonRpc, backoff, describeError, RETRY_ATTEMPTS } from "./tron-network";
 import { ethers } from "ethers";
 
 export const ENERGY_MARGIN = 1.1;
@@ -54,16 +54,16 @@ const TRANSIENT = /\b429\b|Too Many Requests|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOT
  * Retries a TronWeb call that failed in transport (TronGrid's free tier answers 429 under any
  * burst). Anything else — a validation error, a revert — is thrown at once.
  */
-export async function retrying<T>(label: string, fn: () => Promise<T>, attempts = 6): Promise<T> {
+export async function retrying<T>(label: string, fn: () => Promise<T>, attempts = RETRY_ATTEMPTS): Promise<T> {
   let last: unknown;
   for (let a = 0; a < attempts; a++) {
+    if (a > 0) await backoff(a - 1, describeError(last), 1500);
     try {
       return await fn();
     } catch (e: any) {
       last = e;
       if (!TRANSIENT.test(`${e?.message ?? e} ${e?.response?.status ?? ""}`)) throw e;
     }
-    await sleep(1500 * (a + 1));
   }
   throw new Error(`${label} failed after retries: ${(last as any)?.message ?? last}`);
 }
@@ -216,9 +216,13 @@ export async function waitReceipt(net: TronNet, txid: string, label: string, tim
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     let info: any;
-    try { info = await net.tw.trx.getTransactionInfo(txid); } catch { info = undefined; }
+    let err: unknown;
+    try { info = await net.tw.trx.getTransactionInfo(txid); } catch (e) { err = e; }
     if (info && (info.blockNumber || info.id)) return info;
-    await sleep(2000);
+    // A rate-limited poll is not "no receipt yet": polling into a TronGrid suspension
+    // extends it, and could run out the clock on a transaction that did go through.
+    if (err) await backoff(0, describeError(err), 2000);
+    else await sleep(2000);
   }
   throw new Error(`${label}: no receipt for ${txid} after ${timeoutMs / 1000}s — look it up before retrying anything`);
 }
@@ -279,7 +283,9 @@ export async function gatedSend(net: TronNet, step: Step): Promise<any | undefin
 /** eth_call through the node's JSON-RPC. Reverts come back as null; transport failures throw. */
 export async function ethCall(net: TronNet, toHex: string, data: string, fromHex?: string): Promise<string | null> {
   const body = { jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ ...(fromHex ? { from: fromHex } : {}), to: toHex, data }, "latest"] };
-  for (let attempt = 0; attempt < 6; attempt++) {
+  let last: unknown;
+  for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt++) {
+    if (attempt > 0) await backoff(attempt - 1, last);
     try {
       const j: any = await fetch(`${net.host}/jsonrpc`, {
         method: "POST",
@@ -288,10 +294,12 @@ export async function ethCall(net: TronNet, toHex: string, data: string, fromHex
       }).then((r) => r.json());
       if (j.result !== undefined) return j.result;
       if (j.error && /revert/i.test(String(j.error.message))) return null;
-    } catch { /* retry */ }
-    await sleep(1000 * (attempt + 1));
+      last = j.error ?? j;
+    } catch (e) {
+      last = e;
+    }
   }
-  throw new Error(`eth_call to ${toHex} failed after retries`);
+  throw new Error(`eth_call to ${toHex} failed after retries: ${JSON.stringify(last)}`);
 }
 
 export async function getCode(net: TronNet, hex: string): Promise<string> {

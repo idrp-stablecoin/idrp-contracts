@@ -46,6 +46,29 @@ export type TronNet = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Attempts per read. Enough to sit out two TronGrid suspensions back to back. */
+export const RETRY_ATTEMPTS = 8;
+
+/**
+ * Waits before retry number `attempt` (0-based) after a failure described by `last`.
+ * Over its per-key limit TronGrid answers 429 "…the query server is suspended for 15 s",
+ * and a request made during the suspension can extend it. So when the answer names a
+ * suspension, wait it out in full (plus a second) instead of the short backoff.
+ */
+/** An error's message plus any HTTP body (TronWeb puts TronGrid's answer in response.data). */
+export function describeError(e: unknown): string {
+  const data = (e as any)?.response?.data;
+  return `${(e as any)?.message ?? (typeof e === "string" ? e : JSON.stringify(e))}${data ? " " + JSON.stringify(data) : ""}`;
+}
+
+export async function backoff(attempt: number, last: unknown, baseMs = 1000): Promise<void> {
+  const text = typeof last === "string" ? last : (last as any)?.message ?? JSON.stringify(last ?? "");
+  const m = /suspended for (\d+)\s*s/i.exec(String(text));
+  const ms = m ? (Number(m[1]) + 1) * 1000 : baseMs * (attempt + 1);
+  if (m) console.log(`  … TronGrid rate limit, waiting ${ms / 1000} s`);
+  await sleep(ms);
+}
+
 export function tronNetName(hre: HardhatRuntimeEnvironment): TronNetName {
   const name = hre.network.name;
   if (name !== "tron" && name !== "nile" && name !== "tre") {
@@ -56,7 +79,8 @@ export function tronNetName(hre: HardhatRuntimeEnvironment): TronNetName {
 
 export async function jsonRpc(host: string, headers: Record<string, string>, method: string, params: unknown[]): Promise<any> {
   let last: unknown;
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt++) {
+    if (attempt > 0) await backoff(attempt - 1, last);
     try {
       const body = await fetch(`${host}/jsonrpc`, {
         method: "POST",
@@ -68,7 +92,6 @@ export async function jsonRpc(host: string, headers: Record<string, string>, met
     } catch (e) {
       last = e;
     }
-    await sleep(1000 * (attempt + 1));
   }
   // A read that failed is not an answer. Never let it pass as a value.
   throw new Error(`${method} failed after retries: ${JSON.stringify(last)}`);
@@ -77,7 +100,8 @@ export async function jsonRpc(host: string, headers: Record<string, string>, met
 /** POST to a full-node HTTP endpoint (wallet/...). Retries transport failures and 429s. */
 export async function walletApi(net: Pick<TronNet, "host" | "headers">, endpoint: string, body: unknown, accept: (r: any) => boolean = () => true): Promise<any> {
   let last: unknown;
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt++) {
+    if (attempt > 0) await backoff(attempt - 1, last);
     try {
       const r = await fetch(`${net.host}/${endpoint}`, {
         method: "POST",
@@ -95,7 +119,6 @@ export async function walletApi(net: Pick<TronNet, "host" | "headers">, endpoint
     } catch (e) {
       last = e;
     }
-    await sleep(1000 * (attempt + 1));
   }
   throw new Error(`${endpoint} failed after retries: ${typeof last === "string" ? last : JSON.stringify(last)}`);
 }

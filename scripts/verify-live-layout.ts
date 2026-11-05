@@ -25,6 +25,7 @@
  *   proves nothing unexpected is hiding in them.
  */
 import hre from "hardhat";
+import { backoff, RETRY_ATTEMPTS } from "./utils/tron-network";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -63,18 +64,19 @@ async function readSlots(addrHex: string, slots: number[]) {
     const body = chunk.map((n, j) => ({ jsonrpc: "2.0", method: "eth_getStorageAt",
       params: [addrHex, "0x" + n.toString(16), "latest"], id: j }));
     let done = false;
-    for (let a = 0; a < 6 && !done; a++) {
+    let last: unknown;
+    for (let a = 0; a < RETRY_ATTEMPTS && !done; a++) {
+      if (a > 0) await backoff(a - 1, last, 800);
       try {
         const r = await fetch(HOST, { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body) }).then((x) => x.json());
         if (Array.isArray(r) && r.every((x: any) => x.result)) {
           r.forEach((x: any) => (out[chunk[x.id]] = x.result));
           done = true;
-        }
-      } catch { /* retry */ }
-      if (!done) await sleep(800 * (a + 1));
+        } else last = r;
+      } catch (e) { last = e; }
     }
-    if (!done) throw new Error(`could not read slots ${chunk[0]}..${chunk[chunk.length - 1]}`);
+    if (!done) throw new Error(`could not read slots ${chunk[0]}..${chunk[chunk.length - 1]}: ${JSON.stringify(last)}`);
     await sleep(250);
   }
   return out;

@@ -30,6 +30,7 @@
  * built with tron-solc 0.8.22, and standard solc produces different bytes.
  */
 import hre from "hardhat";
+import { backoff, RETRY_ATTEMPTS } from "./utils/tron-network";
 import * as path from "path";
 
 const HOST = "https://api.trongrid.io";
@@ -47,7 +48,8 @@ const TARGETS = [
  *  with a message that says nothing about the real cause. */
 async function rpc(method: string, params: unknown[]): Promise<string> {
   let last: unknown;
-  for (let a = 0; a < 6; a++) {
+  for (let a = 0; a < RETRY_ATTEMPTS; a++) {
+    if (a > 0) await backoff(a - 1, last, 900);
     try {
       const r = await fetch(`${HOST}/jsonrpc`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -56,7 +58,6 @@ async function rpc(method: string, params: unknown[]): Promise<string> {
       if (typeof r.result === "string") return r.result;
       last = r.error ?? r;
     } catch (e) { last = e; }
-    await new Promise((res) => setTimeout(res, 900 * (a + 1)));
   }
   throw new Error(`${method} failed after retries: ${JSON.stringify(last)}`);
 }
