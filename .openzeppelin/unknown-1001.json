@@ -30,6 +30,16 @@
       "address": "0xfeb1c317eCcea8d3c7920447fAAcDc1a823Af279",
       "txHash": "0x35f658d2a6e203036b0b84d3278e6f8d8363226edfb54497c57470c31c009f91",
       "kind": "uups"
+    },
+    {
+      "address": "0xE9fDbcb004520C313B85Fa60c50d995145f7A8ad",
+      "txHash": "0x6211208b7660ebef4564af98df7026fcf15ec11f3fd09d5cb455e6794d7c099e",
+      "kind": "uups"
+    },
+    {
+      "address": "0xF375C27Ec1063c80e6F0aE6b5ddE161FD94bc2E0",
+      "txHash": "0x58e36adcbdec9970f2a069d32770292e827708ca8619b8e5ab8e56f6cf4f5f70",
+      "kind": "uups"
     }
   ],
   "impls": {
@@ -1797,7 +1807,11 @@
             }
           ]
         }
-      }
+      },
+      "allAddresses": [
+        "0xdC46628028944054949340A7fDC1A498388Ec775",
+        "0x827d992594D3D24996503ec7710CFE85516e3aD6"
+      ]
     },
     "dee7102de2b33860b08e4334ddfcc2ab58f1e5287f3bd555c3a2af87f0ac1b57": {
       "address": "0x54306AeB4f9CC4014ebaDFCa55E0545Ca8AF8c16",
@@ -2184,7 +2198,11 @@
             }
           ]
         }
-      }
+      },
+      "allAddresses": [
+        "0x54306AeB4f9CC4014ebaDFCa55E0545Ca8AF8c16",
+        "0xc0209701719E9c77c9cCf8f11Ed8d12076dEBe19"
+      ]
     }
   }
 }

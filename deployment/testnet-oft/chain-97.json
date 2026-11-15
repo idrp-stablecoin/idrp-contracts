@@ -1,0 +1,27 @@
+{
+  "env": "testnet-oft",
+  "network": "bscTestnet",
+  "chainId": 97,
+  "sourceCommit": "312451201d8db42564c03018bcb69015267bd331",
+  "delays": {
+    "IDRP.UPGRADE_DELAY": "5 minutes",
+    "IDRPController.UPGRADE_DELAY": "5 minutes",
+    "IDRPController.DEFAULT_ADMIN_DELAY": "5 minutes"
+  },
+  "deployer": "0x1EE445Fbc60EE07fDdE916F49f94D6953D4d8D6C",
+  "deployedAt": "2026-11-15T05:27:50.820Z",
+  "IDRP": "0x5f24a0645Db19eb5430680Cf90965A2E39A928c3",
+  "IDRPController": "0x827d992594D3D24996503ec7710CFE85516e3aD6",
+  "IDRPImpl": "0x238Dc1e2eFa82Ae71FA9baf7a47F20f2d9cECf7b",
+  "IDRPControllerImpl": "0xFE5558279C5fEC0418Ca000591dfEb57a1d265d9",
+  "IDRPBuild": "deployment/builds/97/0x238Dc1e2eFa82Ae71FA9baf7a47F20f2d9cECf7b.json",
+  "IDRPControllerBuild": "deployment/builds/97/0xFE5558279C5fEC0418Ca000591dfEb57a1d265d9.json",
+  "depositoryWallet": "0x0FC4CBd7f60E0BE5FeaCFAB6B8818F88763f9640",
+  "sanctionsList": "0xE9fDbcb004520C313B85Fa60c50d995145f7A8ad",
+  "quorumSigners": {
+    "OFFICER_ROLE": "0x99A0AD5DF1651D8812B0b4Ca5102ad060C4DC2d3",
+    "MANAGER_ROLE": "0xf712A68ff897cdcdD7a0b68c1DE6886F1F8eD761",
+    "DIRECTOR_ROLE": "0x5B2A48685a89458ECbaB3AEC56923e128f441995",
+    "COMMISSIONER_ROLE": "0xb9E8412a3b35A5A75b76E679d8791EF2C75984Ed"
+  }
+}

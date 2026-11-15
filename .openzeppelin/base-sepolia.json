@@ -29,6 +29,16 @@
       "address": "0x6948DB271638c876157C24f3aAC00B7FCA9A3874",
       "txHash": "0x201b19bbdea665bb47649cf001ed5a2dbd506639add338948326d1d7afdf372e",
       "kind": "uups"
+    },
+    {
+      "address": "0x0B970a8EEe67d04E7062Bb4406EeBB11E8F730e8",
+      "txHash": "0x6edbc1e9d5ad56a4da72af37ab866f100439e6dd41faa01ebc522d03fea6ff50",
+      "kind": "uups"
+    },
+    {
+      "address": "0x86C0DE5250Ba657D70f979d59955c8f3021C5fA7",
+      "txHash": "0x723443389861facb6f4a44157c0a19a6853c4b5b0d5906da660f21f38b7a8444",
+      "kind": "uups"
     }
   ],
   "impls": {
@@ -3136,6 +3146,7 @@
       },
       "allAddresses": [
         "0xFF08969eE2F901d95C7791d5CD1098E8c13Ac770",
+        "0xF46209191E604eB329f657AD2AEEea95eDDCd065",
         "0x94f1455d32244F08c3F89F9d7De1D38ABceaD9F2"
       ]
     },
@@ -3527,6 +3538,7 @@
       },
       "allAddresses": [
         "0x8F686EE87eAc9EF1A474ABEE3feb078d585B024F",
+        "0x7BcF260C3F74117861d6017c238200Ac5FB5344C",
         "0xe11AC0C5e31ADda392F3DA4301508a0607395671"
       ]
     }

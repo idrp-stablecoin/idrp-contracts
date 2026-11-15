@@ -10,6 +10,36 @@
       "address": "0x466d7B865e394f640aa436a399A464f7dC65C410",
       "txHash": "0x4e1f6b33b9ac03e5b3378a90acaacb0998702c4455d68042b5f2646df950d70e",
       "kind": "uups"
+    },
+    {
+      "address": "0x92803c841272928C9b4845EABa1C3C8feedD908C",
+      "txHash": "0x8a512bc5bed91d288ce8d498fdf2df2920472e73bcc007cb7cf731120df28bdc",
+      "kind": "uups"
+    },
+    {
+      "address": "0x888c984BF049d0e6eDd1b43389c7425D459378dB",
+      "txHash": "0x6cf9146b6ce79d960f2e9e3da484fb820067c496767ee3c4653a93cfb0eb9dab",
+      "kind": "uups"
+    },
+    {
+      "address": "0xF9f69c9567DA8D48fec883FaE268d519Fc385354",
+      "txHash": "0xc90a57ddae506c336d1f2e882cdcd27ddea083b8b0bb938fb947814b80343e03",
+      "kind": "uups"
+    },
+    {
+      "address": "0xc28c4E37305F0cf4277e637771BD40b06012b175",
+      "txHash": "0xeba9379e3a01cced61717c5aaa92ec4bb225b2f1f3d9ff75934c1fdd5c0604c6",
+      "kind": "uups"
+    },
+    {
+      "address": "0x5f24a0645Db19eb5430680Cf90965A2E39A928c3",
+      "txHash": "0x1313442561d25d2ced05fc55bc87bef1f846705d85e250388457594aff625f39",
+      "kind": "uups"
+    },
+    {
+      "address": "0x827d992594D3D24996503ec7710CFE85516e3aD6",
+      "txHash": "0x78183d16e5266753a63082897eeadf118c330a475c94f5e328316040fec7d93c",
+      "kind": "uups"
     }
   ],
   "impls": {
@@ -398,7 +428,13 @@
             }
           ]
         }
-      }
+      },
+      "allAddresses": [
+        "0xbcC9286b36A7F37c6f2Affb453D692033A54Fbe7",
+        "0x238Dc1e2eFa82Ae71FA9baf7a47F20f2d9cECf7b",
+        "0x9BF8A269851c2a9fC2d0F1Decdf0FA1585108FEc",
+        "0x2d263E0ea1BE8EC9de2bd69682396F331046dCcE"
+      ]
     },
     "dee7102de2b33860b08e4334ddfcc2ab58f1e5287f3bd555c3a2af87f0ac1b57": {
       "address": "0x82CB9f9d7c7a1C76ce77d5905291A4ad5f09b20c",
@@ -785,7 +821,13 @@
             }
           ]
         }
-      }
+      },
+      "allAddresses": [
+        "0x82CB9f9d7c7a1C76ce77d5905291A4ad5f09b20c",
+        "0xFE5558279C5fEC0418Ca000591dfEb57a1d265d9",
+        "0xc493901ac2b2b7cFb17776f132EBfd2f7748a10d",
+        "0x6CDfA9DE1c9D78B21A7a2592f240c6613De0Bb82"
+      ]
     }
   }
 }
