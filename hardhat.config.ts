@@ -80,6 +80,8 @@ const config: HardhatUserConfig = {
       chainId: 97,
       url: "https://bsc-testnet-dataseed.bnbchain.org",
       accounts: [IDRP_DEPLOYER_PRIVATE_KEY, IDRP_ADMIN_PRIVATE_KEY],
+      // This RPC suggests a tip below BSC testnet's 0.1 gwei minimum.
+      gasPrice: 1_000_000_000,
     },
     polygonAmoy: {
       chainId: 80002,
