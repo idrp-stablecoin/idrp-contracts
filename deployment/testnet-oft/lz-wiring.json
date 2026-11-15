@@ -1,0 +1,108 @@
+{
+ "84532": {
+  "eid": 40245,
+  "endpoint": "0x6edce65403992e310a62460808c4b910d972f10f",
+  "sendUln302": "0xc1868e054425d378095a003ecba3823a5d0135c9",
+  "receiveUln302": "0x12523de19dc41c91f7d2093e0cfbb76b17012c8d",
+  "executor": "0x8a3d588d9f6ac041476b094f97ff94ec30169d3d",
+  "dvns": {
+   "LayerZero Labs": "0xe1a12515f9ab2764b887bf60b923ca494ebbb2d6",
+   "Horizen": "0xb1b2319767b86800c4cfe8623a72c00d9d90cfb6",
+   "P2P": "0x63ef73671245d1a290f2a675be9d906090f72a8d",
+   "Twinstake": "0xd9222cc3ccd1df7c070d700ea377d4ada2b86eb5"
+  }
+ },
+ "97": {
+  "eid": 40102,
+  "endpoint": "0x6edce65403992e310a62460808c4b910d972f10f",
+  "sendUln302": "0x55f16c442907e86d764afdc2a07c2de3bdac8bb7",
+  "receiveUln302": "0x188d4bbced671a7aa2b5055937f79510a32e9683",
+  "executor": "0x31894b190a8babd9a067ce59fde0bfcfd2b18470",
+  "dvns": {
+   "LayerZero Labs": "0x0ee552262f7b562efced6dd4a7e2878ab897d405",
+   "Horizen": "0x98a7ad52b970d9b350fdee17d3892bbe79d0132a",
+   "P2P": "0xd0a6fd2e542945d81d4ed82d8f4d25cc09c65f7f",
+   "Twinstake": "0x6334290b7b4a365f3c0e79c85b1b42f078db78e4"
+  }
+ },
+ "1001": {
+  "eid": 40150,
+  "endpoint": "0x6edce65403992e310a62460808c4b910d972f10f",
+  "sendUln302": "0x6bd925aa58325fba65ea7d4412ddb2e5d2d9427d",
+  "receiveUln302": "0xfc4ea96c3de3ba60516976390fa4e945a0b8817b",
+  "executor": "0xddf3266feaa899accf805f4379e5137144cb0a7d",
+  "dvns": {
+   "LayerZero Labs": "0xe4fe9782b809b7d66f0dcd10157275d2c4e4898d",
+   "Horizen": null,
+   "P2P": null
+  }
+ },
+ "11155111": {
+  "eid": 40161,
+  "endpoint": "0x6edce65403992e310a62460808c4b910d972f10f",
+  "sendUln302": "0xcc1ae8cf5d3904cef3360a9532b477529b177cce",
+  "receiveUln302": "0xdaf00f5ee2158dd58e0d3857851c432e34a3a851",
+  "executor": "0x718b92b5cb0a5552039b593faf724d182a881eda",
+  "dvns": {
+   "LayerZero Labs": "0x8eebf8b423b73bfca51a1db4b7354aa0bfca9193",
+   "Horizen": "0x843139c725c2fb9814de6a12fb890d8dbf3e1698",
+   "P2P": "0x9efba56c8598853e5b40fd9a66b54a6c163742d7"
+  }
+ },
+ "_plan": {
+  "hub": 84532,
+  "spokes": [
+   97,
+   1001
+  ],
+  "routes": {
+   "84532-97": {
+    "confirmations": {
+     "84532->97": 2,
+     "97->84532": 5
+    },
+    "transfers": {
+     "required": [
+      "LayerZero Labs"
+     ],
+     "optional": [
+      "Horizen",
+      "P2P",
+      "Twinstake"
+     ],
+     "optionalThreshold": 2
+    },
+    "brakes": {
+     "required": [
+      "LayerZero Labs",
+      "Horizen",
+      "P2P"
+     ],
+     "optional": []
+    }
+   },
+   "84532-1001": {
+    "confirmations": {
+     "84532->1001": 1,
+     "1001->84532": 1
+    },
+    "transfers": {
+     "required": [
+      "LayerZero Labs"
+     ],
+     "optional": []
+    },
+    "brakes": {
+     "required": [
+      "LayerZero Labs"
+     ],
+     "optional": []
+    },
+    "note": "Kairos has only the LayerZero Labs DVN (read on-chain 2026-11-15)"
+   }
+  },
+  "confirmationsSource": "LayerZero's default ULN config read on-chain 2026-11-15, pinned at the same values",
+  "optionalThresholdChoice": "2 of the 3 optional verifiers"
+ },
+ "_source": "LayerZero metadata API (deployments), 2026-11-15; DVN support checked with dstConfig on-chain"
+}
