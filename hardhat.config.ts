@@ -59,7 +59,7 @@ const config: HardhatUserConfig = {
     },
     kairos: {
       chainId: 1001,
-      url: "https://rpc.ankr.com/kaia_testnet",
+      url: "https://public-en-kairos.node.kaia.io",
       accounts: [IDRP_DEPLOYER_PRIVATE_KEY, IDRP_ADMIN_PRIVATE_KEY],
       gasPrice: 250000000000,
     },
