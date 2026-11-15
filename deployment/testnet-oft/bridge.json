@@ -1,0 +1,396 @@
+{
+  "97": {
+    "adapterImpl": "0x88c20EAe9Af4E4c43e6f4Bc4F898fcf38EACDC0b",
+    "adapter": "0xFF08969eE2F901d95C7791d5CD1098E8c13Ac770",
+    "adapterKind": "OFTBurnSelfMint",
+    "txs": [
+      {
+        "label": "grant RATE_LIMITER_MANAGER_ROLE",
+        "hash": "0xe4ba3c0f9c6177a0c9a141c466f831bec81d898142ed95c28d10a7908072af9a"
+      },
+      {
+        "label": "grant PAUSER_ROLE",
+        "hash": "0xa9eb1aeb94518aab89f0fe415ab751fddec38808c3c38228b06030166081cd8b"
+      },
+      {
+        "label": "grant UNPAUSER_ROLE",
+        "hash": "0x02d896d6024abd1fe6faad7192f80bc874f3c00e3b1f805e72ddb7ee8e05827d"
+      },
+      {
+        "label": "oft setSendLibrary",
+        "hash": "0x42ff5fe4f34d76c2a94de09bb90d5718182f0e9e2e7ef7a02c81cfe7bd3ceb4a"
+      },
+      {
+        "label": "oft setReceiveLibrary",
+        "hash": "0x6b74f300c31617cb58095d06ce57887e16091a4a46873b0b91434fc2d65f715b"
+      },
+      {
+        "label": "oft send config (ULN + executor)",
+        "hash": "0x7b06bdc17802f0a45a7f2e4760b1e3a5083b418759e1fb008c576b80a501bfca"
+      },
+      {
+        "label": "oft receive config (ULN)",
+        "hash": "0x3be816a721d1f1465d5295c217949cd24135f442a427eca451c669a4e48252c0"
+      },
+      {
+        "label": "oft setPeer",
+        "hash": "0x5c45f4aad34c15fcbaa4792bc71230aed2b921bd44ab50695a7cb5b88b0b27d9"
+      },
+      {
+        "label": "oft setEnforcedOptions",
+        "hash": "0xc4b4210eb0dfd78b83853b92e3aeb96b5c608042b59c8bfc2f9cc2bf85830cc5"
+      },
+      {
+        "label": "oft setRateLimitConfigs",
+        "hash": "0x171885b87309a4180b00d875c7b915786e2201999d8d5723e35bdd524184fc77"
+      },
+      {
+        "label": "brakes setSendLibrary",
+        "hash": "0xc7c963f9d33b7a4c58c5ba771d99c79001d4460723ea599595d1d66e757afd02"
+      },
+      {
+        "label": "brakes setReceiveLibrary",
+        "hash": "0x2ae829178f99a3dd7e53846fb1978b150442ab58889e416ec9fbb0d6b095da8e"
+      },
+      {
+        "label": "brakes send config (ULN + executor)",
+        "hash": "0x0623a977c1947260c79e06e4cb46f0cb35c30d86756e75c54e544b595e7b87d9"
+      },
+      {
+        "label": "brakes receive config (ULN)",
+        "hash": "0xaf5f52fdedb4c6fcfb223860a2f96ae2716b232c8cbed1391d514b406b382617"
+      },
+      {
+        "label": "brakes setPeer",
+        "hash": "0x0b80248f709f840e2f3c9d0a190bdf0c0cfe0e2adf6c348faa9a8861e2f2abf7"
+      },
+      {
+        "label": "token disableIssuance",
+        "hash": "0x0464f33d3106229cbcf49bbb82a3b06afe9d95b61a1bd07c31b1a4f09e85df26"
+      },
+      {
+        "label": "token proposeBridge(adapter)",
+        "hash": "0xf5ee1d098630e267ebbc044c2286dbad6837a29ae0efd0691089be01a375b276"
+      },
+      {
+        "label": "controller setRemoteReceiver",
+        "hash": "0xcde769cabb729aeb944f007880c8e2cce936c5e65cf0ce18d38aeea2563ba0c4"
+      },
+      {
+        "label": "controller setHubRoute",
+        "hash": "0x2474dbde0f2d19e330657dd740fbd98d2f91532e396cb02a9a97269df5dfc154"
+      },
+      {
+        "label": "token acceptBridge",
+        "hash": "0xd88c4d0af1e03a7c01d8d9df5990b2f8fd93b221701d3eeaf024e3da8c644d34"
+      },
+      {
+        "label": "token approve(adapter)",
+        "hash": "0x6982caaa5d5ce2452b01944e0d5fc35bfdcacbbb5dc9a51db98821850d23f59c"
+      },
+      {
+        "label": "adapter.send -> hub (fee 397497040655055)",
+        "hash": "0x27a2675cfa9cdb51c0b8b9578acc9ff389049868d114f99a2faf9956ea82490d"
+      }
+    ],
+    "receiver": "0xDBE948a64BdB0E30A37fBb861aE717D651c39A77",
+    "deployedAt": "2026-11-15T06:10:29.102Z",
+    "wired": {
+      "84532": "2026-11-15T06:12:37.043Z"
+    },
+    "bridgeEta": 1794723504,
+    "supplyAtCutover": "1000000000000"
+  },
+  "1001": {
+    "adapterImpl": "0x02F3149198EfCfd51448d2550Cbbc2bB3CA4efD1",
+    "adapter": "0x4bC15AE4B6FB09603f27c05f12A78daE15A98f75",
+    "adapterKind": "OFTBurnSelfMint",
+    "txs": [
+      {
+        "label": "grant RATE_LIMITER_MANAGER_ROLE",
+        "hash": "0xb9cf4ca1bac97187dbdfeac33d121acdbe50e27007e6e2459f92048ff5aaf160"
+      },
+      {
+        "label": "grant PAUSER_ROLE",
+        "hash": "0x1244827d91480ff53186da8570e93881e81de93d4781855f55fbaa77065edb40"
+      },
+      {
+        "label": "grant UNPAUSER_ROLE",
+        "hash": "0xd623fab08b669c52f0065e14b34fc14366ab490201a527abe9fa6b1e0a940ad7"
+      },
+      {
+        "label": "oft setSendLibrary",
+        "hash": "0x92d0fae59f46ca1a90c9520a392b8f5fdadc9fedd07452c96bf427607a52cfbb"
+      },
+      {
+        "label": "oft setReceiveLibrary",
+        "hash": "0x29d669500eafad00fc1a087316e9c06966ba49df85f5a4a93b79ccbfa35a5a43"
+      },
+      {
+        "label": "oft send config (ULN + executor)",
+        "hash": "0xaf93806a51336239a0cf9679799e5d7710360c8b59e6c60b04a9f3d283523713"
+      },
+      {
+        "label": "oft receive config (ULN)",
+        "hash": "0x5b11d8ba7b902c9df9473e6e9bcda5befb6de65d2bee6803772ec2109371864b"
+      },
+      {
+        "label": "oft setPeer",
+        "hash": "0x894f05a660cd8d883c586444dd47a053c01dbb81a3b2c00134f275f8cb5f21ea"
+      },
+      {
+        "label": "oft setEnforcedOptions",
+        "hash": "0x76327a8825f3436fb796e6e7d6384eac7784296042209f04cc1a87cff8f916bd"
+      },
+      {
+        "label": "oft setRateLimitConfigs",
+        "hash": "0xdecc6e10418b3fd02f1548896f5b7d82bf15475607db91214256676c858997a4"
+      },
+      {
+        "label": "brakes setSendLibrary",
+        "hash": "0xbd411e69d4c885046f4de28b1781d8b52d1c6fccce3b5604719a9fc14d19c33d"
+      },
+      {
+        "label": "brakes setReceiveLibrary",
+        "hash": "0xc9dabc1bff2313b6c28cfb6be4affeaf5e5eb537e5e48616625c81c0a32f784d"
+      },
+      {
+        "label": "brakes send config (ULN + executor)",
+        "hash": "0x78cf15a917f8c17f2a3888dab1ca39d7d8f3f731aa3f75c0304b409ac497417b"
+      },
+      {
+        "label": "brakes receive config (ULN)",
+        "hash": "0x88f3a850458837b08c0f7e8f85494b471510281673d566c3ab75e81760df24e1"
+      },
+      {
+        "label": "brakes setPeer",
+        "hash": "0x0cfbad126c254645b74452c5f4f0aeadb8e8dc03cabe70566cae8bccb5481b98"
+      },
+      {
+        "label": "token disableIssuance",
+        "hash": "0x08aa315d01a9acea187c2f044baaee245fe6197f6310bd58dafefee76eaa66a2"
+      },
+      {
+        "label": "token proposeBridge(adapter)",
+        "hash": "0x5c63edfa1187f6483990654e02615d1d59fecdf63a4941fbc8f159db97a2db54"
+      },
+      {
+        "label": "controller setRemoteReceiver",
+        "hash": "0x4c3f3381a12d376873d832715d851eb7a1945e2c78d631fdd26f1df6f3000f29"
+      },
+      {
+        "label": "controller setHubRoute",
+        "hash": "0x11d9c03559e6207ba2ef63002f7b07bc2db7852066ba41420ee11263b111104c"
+      },
+      {
+        "label": "token acceptBridge",
+        "hash": "0x1a7aee21bdcef6a7c7646827e4ee7045cd6570cb8a07244eba00fcce835f65c0"
+      }
+    ],
+    "receiver": "0x815463520f29D559d55A3E3B4A4183DDFDeDe04b",
+    "deployedAt": "2026-11-15T06:10:45.638Z",
+    "wired": {
+      "84532": "2026-11-15T06:13:08.672Z"
+    },
+    "bridgeEta": 1794723519,
+    "supplyAtCutover": "1000000000000"
+  },
+  "84532": {
+    "adapterImpl": "0x8d775fCC1368433cd7a6289f20Ba5675fBFc06C4",
+    "adapter": "0xf4e942b90D44e03aB6d868972a6433636bA6ee5D",
+    "adapterKind": "OFTLockUnlock",
+    "txs": [
+      {
+        "label": "grant RATE_LIMITER_MANAGER_ROLE",
+        "hash": "0x745ae4afc73ac3311e633ec2b93871ab1c7d1cf3387d92de8bfa1d4e49a6ecb4"
+      },
+      {
+        "label": "grant PAUSER_ROLE",
+        "hash": "0x1fe67385d4f68f3c491fd675a53f807ea389d1119e4463e9bed058363868a74e"
+      },
+      {
+        "label": "grant UNPAUSER_ROLE",
+        "hash": "0x567815141a408b1e6f5f16c601be11224adc22b08972a68e70aca6e944fe6b5e"
+      },
+      {
+        "label": "oft setSendLibrary",
+        "hash": "0x0683f36ab64d7c6fab56986f49d3d538708e9e9d7a200f97b482f3fc0df32350"
+      },
+      {
+        "label": "oft setReceiveLibrary",
+        "hash": "0x6683c1d699e3f457409f1065cd37d5fcc120a99f01bc21a7b2e04994f3b9e2d6"
+      },
+      {
+        "label": "oft send config (ULN + executor)",
+        "hash": "0xc6a32b201d61d3331cd0a53bb20b14ebb1de6b58e414fad0ef1a27317bf612ab"
+      },
+      {
+        "label": "oft receive config (ULN)",
+        "hash": "0x0603cc8f9aa0a4890239ec93126da26f7636e947da1e46652fbb1f5261d45447"
+      },
+      {
+        "label": "oft setPeer",
+        "hash": "0xab8ab37666da0054b9c31dce629756a0e1133ba605440c09188257402d4ca555"
+      },
+      {
+        "label": "oft setEnforcedOptions",
+        "hash": "0x1699eaea65d793283ee380a7e7ec1040de131980d314e7bdf4b92c72dce69161"
+      },
+      {
+        "label": "oft setRateLimitConfigs",
+        "hash": "0xc7a31bab6176be6b23b159d04faf36e6ce52d0a494b21c561f25989afb9f12e8"
+      },
+      {
+        "label": "brakes setSendLibrary",
+        "hash": "0xf44bcd9acbd3590d8456eae04016eb86840a604799d44d36539bbc374e169b40"
+      },
+      {
+        "label": "brakes setReceiveLibrary",
+        "hash": "0x6bc43186a631912c5f598563f244056a784229f917cfa16d6bdf64cbaaabe92e"
+      },
+      {
+        "label": "brakes send config (ULN + executor)",
+        "hash": "0x8db70f3034a64f0b8b2494a1275b0d67a2d7626d15c915c4016b6d3f350d4d28"
+      },
+      {
+        "label": "brakes receive config (ULN)",
+        "hash": "0x4de183cab9dacd97cb1286ddfe3f45bfdb40c8e885c327d1190ea0169bbf0cf4"
+      },
+      {
+        "label": "brakes setPeer",
+        "hash": "0xf74f25874cbb6df9076c2e27e42833b1905603880eb8d2739b3516c46bc55cd0"
+      },
+      {
+        "label": "oft setSendLibrary",
+        "hash": "0xfc7932812633b74b6fe1ddd1ff387600727edfee9f1f29198bb5ec1c57305076"
+      },
+      {
+        "label": "oft setReceiveLibrary",
+        "hash": "0x90d15d0da44437411c97146dab04d58210d1b70ee587ec2ef2eecf04348c18cf"
+      },
+      {
+        "label": "oft send config (ULN + executor)",
+        "hash": "0x59f101fb52bff856e9088afc089ac7bece37e0b662ab8030627de1d1a1064c15"
+      },
+      {
+        "label": "oft receive config (ULN)",
+        "hash": "0xf7e97484ac723102d21308d19906416461b6a0a375fa8c44de2fb19c98b7de65"
+      },
+      {
+        "label": "oft setPeer",
+        "hash": "0x0ae4c5f078eab7a528d84e414581c86c175b076bcf8afd3b500546fdd5da7147"
+      },
+      {
+        "label": "oft setEnforcedOptions",
+        "hash": "0xbea9cd1feb1b4c9040155a1db227659d51e5c7fd3f2062dcbbc7a5dd9ef503d0"
+      },
+      {
+        "label": "oft setRateLimitConfigs",
+        "hash": "0x308ff2312ff6b88e07d4b5baeb652b383f83d0eccbc0048ad3617f5d9b8c589a"
+      },
+      {
+        "label": "brakes setSendLibrary",
+        "hash": "0x950cc8834cec50faec453002462ae2622441224ccf2421492d840429d84dba92"
+      },
+      {
+        "label": "brakes setReceiveLibrary",
+        "hash": "0xa6c034248783e664ba9a5aa675b14a6cbe463f7e1c6ad149f567bfbc5427e135"
+      },
+      {
+        "label": "brakes send config (ULN + executor)",
+        "hash": "0x8e8ebbb13a171d05bc30d066c0df54582428f4c29e8b27ef5f6f9a641ed160e1"
+      },
+      {
+        "label": "brakes receive config (ULN)",
+        "hash": "0x5dc07090fc5799dd6cf25c8311de7d0c8e25d87a46032a453babc1c8f6d57299"
+      },
+      {
+        "label": "brakes setPeer",
+        "hash": "0x2562ae7065097b0776189b0d28ac7b2effd11f0a7a973b02ba66a28b91dbfec4"
+      },
+      {
+        "label": "token setMintRoute(lockbox)",
+        "hash": "0x9d6e767f40746a1fb81ca889b28972005ecbf0405189746c2ce6f4d21acd068e"
+      },
+      {
+        "label": "token setController(admin) [testnet only]",
+        "hash": "0x7c782b49cff11a71832a9811b520058069d37ec056f3d800f7e927b13ca35617"
+      },
+      {
+        "label": "token mintTo(lockbox, 2000000000000)",
+        "hash": "0xe80597203a772688fb8384fba690fb3c2d4eeffe466ca9db5a89678ad717bde4"
+      },
+      {
+        "label": "token setController(controller)",
+        "hash": "0x4ad693bbb1101fd24e331c68fdf11762fb0f64ab8cb4a0705004ca793b8a4159"
+      },
+      {
+        "label": "token setMintRoute(forwarder)",
+        "hash": "0x94f2de00f46888dfaf40a3c5a3dd8ed4e059c29c7da4bee0b4868597ae9a17a6"
+      },
+      {
+        "label": "token setController(admin) [testnet only]",
+        "hash": "0xef319771c20bfa9f2fd2f354aed9969f32d820e6802ee806989ba1092d16191f"
+      },
+      {
+        "label": "token mintTo(forwarder, 100000000)",
+        "hash": "0xe99a0a6925c360e53d6c3870dc3d2de2a8418f7d53dddf596c1b557c79769fe1"
+      },
+      {
+        "label": "token setController(controller)",
+        "hash": "0xcdc3ca93aed7e9890080b6ccde1545260a6e849137ede96c136c8192d8fdf0c8"
+      },
+      {
+        "label": "forwarder.forward (fee 438473825273830)",
+        "hash": "0x351277e0b957b7394da2a8ae445b7e35b683e313e7c1919db88abce340a5783d"
+      },
+      {
+        "label": "token setMintRoute(forwarder)",
+        "hash": "0xcbbb8d55c9619e49867f31b1b65a43b1df9a94275fbdefe9d9a5e4d6bdd9a6cc"
+      },
+      {
+        "label": "token setController(admin) [testnet only]",
+        "hash": "0x7b2aca11dbd575f8849825d872213dc482c0d7e09823154c8e5cdaea1f49a77e"
+      },
+      {
+        "label": "token mintTo(forwarder, 100000000)",
+        "hash": "0xaa0feb1d9075d9e934b938267a3ee39dddd981b06058a985e1f38a9a6cfcf3d2"
+      },
+      {
+        "label": "token setController(controller)",
+        "hash": "0x78c3eec718756bb6db7f8e39a4e8f5cccc05aad8d731e5e7ef5b2dee07d07dcb"
+      },
+      {
+        "label": "forwarder.forward (fee 99413759417763)",
+        "hash": "0x8e6b898519585f382ea68f2b1720eb18973b67f8b8fa8fbd09abeaccf5a500e9"
+      },
+      {
+        "label": "token setController(admin) [testnet only]",
+        "hash": "0x8604ed7bb919495f94d7a849a5b77c340981934c1b6ff3983b31dd6c094b7624"
+      },
+      {
+        "label": "token freeze(0x000000000000000000000000000000000000bEEF)",
+        "hash": "0x7bb6df9b6f8988aac67df92902433cbee5eaaa46034525cd5c8724c0919730f0"
+      },
+      {
+        "label": "token setController(controller)",
+        "hash": "0x0afb343f48f4894c98581098bcbc89c2b38822b6a52e533a4694c4f90d80bc7f"
+      },
+      {
+        "label": "relay FREEZE -> [40102] (fee 362953439267022)",
+        "hash": "0x358991b1ad86960095fd5c256dd5ce889ff356f8573514b31cca6ff8e0300fca"
+      }
+    ],
+    "relay": "0x8d5D5180B3028A5A098A9288ecF2E630FeE0B000",
+    "deployedAt": "2026-11-15T06:11:07.295Z",
+    "wired": {
+      "97": "2026-11-15T06:11:27.786Z",
+      "1001": "2026-11-15T06:11:45.689Z"
+    },
+    "backfilled": "2000000000000",
+    "forwarders": {
+      "97": "0xA22f3a7060906ad0B08D9dc8ac607E81450967e5",
+      "1001": "0x763E106150D276596c0eDb3d984731B29b72841C"
+    }
+  }
+}
