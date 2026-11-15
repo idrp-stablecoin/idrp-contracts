@@ -78,7 +78,7 @@ const config: HardhatUserConfig = {
     },
     bscTestnet: {
       chainId: 97,
-      url: "https://bsc-testnet-rpc.publicnode.com",
+      url: "https://bsc-testnet-dataseed.bnbchain.org",
       accounts: [IDRP_DEPLOYER_PRIVATE_KEY, IDRP_ADMIN_PRIVATE_KEY],
     },
     polygonAmoy: {
