@@ -244,7 +244,7 @@ async function main() {
   }
 
   const amount = BigInt(process.env.AMOUNT ?? "0") * 10n ** 6n;
-  if (amount === 0n) throw new Error("AMOUNT (whole IDRP) required");
+  if (amount === 0n && action !== "brake") throw new Error("AMOUNT (whole IDRP) required");
   const asController = async (label: string, fn: () => Promise<any>) => {
     const ctrl = await token.controller();
     await send("token setController(admin) [testnet only]", token.setController(me.address));
@@ -296,7 +296,20 @@ async function main() {
     return;
   }
 
-  throw new Error("ACTION must be deploy, wire, cutover, accept, backfill or canary");
+  if (action === "brake") {
+    // hub: freeze SUBJECT (admin as controller for one call, testnet only), relay it to DSTS.
+    if (!isHub) throw new Error("brake is sent from the hub");
+    const subject = hre.ethers.getAddress(process.env.SUBJECT ?? "");
+    const eids = (process.env.DSTS ?? "").split(",").map((c) => wiring[c.trim()].eid);
+    if (!(await token.frozen(subject))) await asController(`token freeze(${subject})`, () => token.freeze(subject));
+    const relay = new hre.ethers.Contract(mine.relay, oft("HubComplianceRelay").abi, me) as any;
+    const fee = await relay.quote(2, subject, eids);
+    const r = await send(`relay FREEZE -> [${eids}] (fee ${fee})`, relay.relay(2, subject, eids, { value: fee }));
+    console.log(`  track ${r.hash} on testnet.layerzeroscan.com`);
+    return;
+  }
+
+  throw new Error("ACTION must be deploy, wire, cutover, accept, backfill, canary or brake");
 }
 
 main().catch((e) => {
