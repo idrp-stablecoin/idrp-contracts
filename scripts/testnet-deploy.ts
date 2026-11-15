@@ -36,11 +36,19 @@ import { MIRROR_OF, compareToMainnet } from "./utils/mirror";
  * Env:
  *   MINT_IDRP        whole IDRP minted to the depository as test supply (default 1000000, 0 skips)
  *   REHEARSE_AS      local rehearsal only: the testnet chain id whose mainnet profile to build.
- *   SANCTIONS_LIST   sanctions list to wire. Otherwise the chain's known testnet list, or a fresh
- *                    SanctionsList owned by the deployer.
+ *   SANCTIONS_LIST   sanctions list to wire, or "fresh" for a new one. Otherwise the chain's known
+ *                    testnet list, or a fresh SanctionsList owned by the deployer.
+ *   DEPLOY_ENV       testnet (default) or testnet-oft.
  */
 
-const ENV = "testnet";
+/**
+ * The environment to deploy. `testnet` is the sandbox env. `testnet-oft` is a
+ * separate env on the same source, used to rehearse the bridge upgrade without
+ * touching the running testnets.
+ */
+const ENVS = ["testnet", "testnet-oft"];
+const ENV = process.env.DEPLOY_ENV ?? "testnet";
+if (!ENVS.includes(ENV)) throw new Error(`DEPLOY_ENV must be one of ${ENVS.join(", ")}`);
 const DELAY_TEXT = "5 minutes";
 const DELAY_SECONDS = 300;
 
@@ -266,7 +274,8 @@ async function main() {
   const { token, controller, tokenAddr, ctrlAddr, tokenImpl, ctrlImpl, builds } = built;
 
   console.log("\n[3/7] Sanctions list");
-  let sanctionsList = process.env.SANCTIONS_LIST ?? KNOWN_SANCTIONS_LISTS[chainId];
+  let sanctionsList: string | undefined =
+    process.env.SANCTIONS_LIST === "fresh" ? undefined : process.env.SANCTIONS_LIST ?? KNOWN_SANCTIONS_LISTS[chainId];
   if (sanctionsList) {
     if ((await hre.ethers.provider.getCode(sanctionsList)) === "0x") throw new Error(`no code at ${sanctionsList}`);
   } else {
