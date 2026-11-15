@@ -15,6 +15,9 @@ import hre from "hardhat";
  *   ACTION=execute npx hardhat run scripts/testnet-oft-upgrade.ts --network <net>
  *     after the timelock: executes both upgrades and reads them back.
  *
+ * Rehearsal: run anvil with --fork-url <rpc> --chain-id <id>, then --network localhost
+ * with REHEARSE_FROM=<upgrader>. It writes the same records: discard them afterwards.
+ *
  * Records: deployment/testnet-oft/upgrade-<chainId>.json and
  * deployment/builds/<chainId>/<implementation>.json. Mainnet chain ids are refused.
  */
@@ -105,9 +108,12 @@ async function main() {
   if (!fs.existsSync(envFile)) throw new Error(`no ${ENV} deployment on chain ${chainId}`);
   const env = JSON.parse(fs.readFileSync(envFile, "utf8"));
   const recordFile = path.join(root, "deployment", ENV, `upgrade-${chainId}.json`);
-  const [signer] = await hre.ethers.getSigners();
-  const token = await hre.ethers.getContractAt("IDRP", env.IDRP);
-  const controller = await hre.ethers.getContractAt("IDRPController", env.IDRPController);
+  // REHEARSE_FROM: on a local fork only, act as that address (impersonated).
+  const rehearseFrom = process.env.REHEARSE_FROM;
+  if (rehearseFrom && hre.network.name !== "localhost") throw new Error("REHEARSE_FROM is for a local fork only");
+  const signer = rehearseFrom ? await hre.ethers.getImpersonatedSigner(rehearseFrom) : (await hre.ethers.getSigners())[0];
+  const token = await hre.ethers.getContractAt("IDRP", env.IDRP, signer);
+  const controller = await hre.ethers.getContractAt("IDRPController", env.IDRPController, signer);
 
   console.log(`network   ${hre.network.name} (${chainId})   env ${ENV}   action ${action}`);
   console.log(`token     ${env.IDRP}   impl ${await implOf(env.IDRP)}`);
