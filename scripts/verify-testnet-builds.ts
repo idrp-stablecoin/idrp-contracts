@@ -23,7 +23,10 @@ import hre from "hardhat";
  * implementation where the explorer supports it.
  */
 
-const ENV = "testnet";
+const ENV = process.env.DEPLOY_ENV ?? "testnet";
+if (!["testnet", "testnet-oft"].includes(ENV)) throw new Error("DEPLOY_ENV must be testnet or testnet-oft");
+/** RECORD=upgrade verifies the implementations in upgrade-<chainId>.json instead of a deployment. */
+const UPGRADE = process.env.RECORD === "upgrade";
 const EXPLORERS: Record<number, { api: string; browser: string; key: () => string; linksProxies: boolean }> = {
   84532: {
     api: "https://api.etherscan.io/v2/api?chainid=84532",
@@ -125,7 +128,7 @@ async function main() {
   const chainId = Number((await hre.ethers.provider.getNetwork()).chainId);
   const explorer = EXPLORERS[chainId];
   if (!explorer) throw new Error(`no explorer configured for chainId ${chainId}`);
-  const recordFile = path.join(root, "deployment", ENV, `chain-${chainId}.json`);
+  const recordFile = path.join(root, "deployment", ENV, `${UPGRADE ? "upgrade" : "chain"}-${chainId}.json`);
   if (!fs.existsSync(recordFile)) throw new Error(`${path.relative(root, recordFile)} not found — deploy first`);
   const record = JSON.parse(fs.readFileSync(recordFile, "utf8"));
   const load = (p: string): Build => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
@@ -137,6 +140,7 @@ async function main() {
 
   // The sanctions list has no delay constant, so the tree builds it exactly.
   await hre.run("compile", { quiet: true });
+  if (!UPGRADE) {
   const fqn = "contracts/sanctions/SanctionsList.sol:SanctionsList";
   const info = await hre.artifacts.getBuildInfo(fqn);
   const meta = JSON.parse((info!.output.contracts["contracts/sanctions/SanctionsList.sol"].SanctionsList as any).metadata);
@@ -146,6 +150,7 @@ async function main() {
     address: record.sanctionsList,
     build: { contract: fqn, compiler: `v${info!.solcLongVersion}`, input: { ...info!.input, sources } },
   });
+  }
 
   console.log(`network ${hre.network.name} (chainId ${chainId}), record ${path.relative(root, recordFile)}\n`);
   for (const t of targets) {
@@ -179,7 +184,7 @@ async function main() {
     console.log(`  ${explorer.browser}${t.address}#code`);
   }
 
-  if (process.env.DRY_RUN) return;
+  if (process.env.DRY_RUN || UPGRADE) return;
   if (explorer.linksProxies) {
     for (const [label, proxy, impl] of [
       ["IDRP proxy", record.IDRP, record.IDRPImpl],
