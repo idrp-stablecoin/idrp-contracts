@@ -93,6 +93,29 @@ contract IDRP is
     ///         reverts `ControllerNotSet` — operational methods are inert.
     address public controller;
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // Cross-chain (LayerZero OFT, hub and spoke). Every chain runs this same
+    // implementation; settings choose the role:
+    //   hub   — issuance on, no bridge. Quorum mint/burn as before; a lockbox
+    //           adapter holds the IDRP that backs the spokes.
+    //   spoke — issuance disabled for good, bridge set. IDRP arrives and leaves
+    //           only through the bridge adapter (bridgeMint / bridgeBurn).
+    // All state lives in one ERC-7201 namespace; no sequential slot is added.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @custom:storage-location erc7201:idrp.storage.Bridge
+    struct BridgeStorage {
+        address bridge;
+        bool issuanceDisabled;
+        address pendingBridge;
+        uint256 pendingBridgeEta;
+        mapping(address => bool) mintRoute;
+    }
+
+    // keccak256(abi.encode(uint256(keccak256("idrp.storage.Bridge")) - 1)) & ~bytes32(uint256(0xff))
+    bytes32 private constant BRIDGE_STORAGE_LOCATION =
+        0xd68d3abc85463d09bf8023b341948e4d5a8fedc77253cdd9e9001241e3568000;
+
     /// @dev Events
     event AccountFrozen(address indexed account);
     event AccountUnfrozen(address indexed account);
@@ -122,6 +145,11 @@ contract IDRP is
         address indexed oldController,
         address indexed newController
     );
+    event NativeIssuanceDisabled();
+    event BridgeProposed(address indexed bridge, uint256 executableAfter);
+    event BridgeAccepted(address indexed oldBridge, address indexed newBridge);
+    event BridgeCleared(address indexed oldBridge, address indexed cancelledPending);
+    event MintRouteUpdated(address indexed route, bool allowed);
 
     /// @dev Errors
     error FrozenAccount();
@@ -131,6 +159,14 @@ contract IDRP is
     error ControllerNotSet();
     error SanctionedSender(address sender);
     error SanctionedRecipient(address recipient);
+    error IssuanceDisabled();
+    error IssuanceNotDisabled();
+    error NotBridge();
+    error InvalidBridge();
+    error NoPendingBridge();
+    error BridgeTimelockNotExpired();
+    error InvalidMintRoute();
+    error NotMintRoute(address route);
 
     /// @dev Modifiers
     modifier onlyUpgrader() {
@@ -148,6 +184,13 @@ contract IDRP is
     modifier onlyController() {
         if (controller == address(0)) revert ControllerNotSet();
         if (_msgSender() != controller) revert NotController();
+        _;
+    }
+
+    /// @dev Reverts NotBridge while no bridge is active.
+    modifier onlyBridge() {
+        address b = _bridgeStorage().bridge;
+        if (b == address(0) || _msgSender() != b) revert NotBridge();
         _;
     }
 
@@ -267,6 +310,7 @@ contract IDRP is
     /// @notice Mint stablecoins to a specific address
     /// @param amount The amount of stablecoins to mint
     function mint(uint256 amount) public onlyController whenNotPaused {
+        if (_bridgeStorage().issuanceDisabled) revert IssuanceDisabled();
         require(
             depositoryWallet != address(0),
             "Depository wallet not set"
@@ -307,6 +351,7 @@ contract IDRP is
         address from,
         uint256 amount
     ) public onlyController whenNotPaused {
+        if (_bridgeStorage().issuanceDisabled) revert IssuanceDisabled();
         if (frozen[from]) revert FrozenAccount();
 
         // onlyController already guarantees _msgSender() == controller, so the
@@ -374,6 +419,134 @@ contract IDRP is
         address prev = sanctionsList;
         sanctionsList = newList;
         emit SanctionsListUpdated(prev, newList);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Cross-chain: issuance switch, bridge, mint routes
+    // ─────────────────────────────────────────────────────────────────────────
+
+    function _bridgeStorage() private pure returns (BridgeStorage storage $) {
+        assembly {
+            $.slot := BRIDGE_STORAGE_LOCATION
+        }
+    }
+
+    function issuanceDisabled() external view returns (bool) {
+        return _bridgeStorage().issuanceDisabled;
+    }
+
+    function bridge() external view returns (address) {
+        return _bridgeStorage().bridge;
+    }
+
+    function pendingBridge() external view returns (address) {
+        return _bridgeStorage().pendingBridge;
+    }
+
+    function pendingBridgeEta() external view returns (uint256) {
+        return _bridgeStorage().pendingBridgeEta;
+    }
+
+    function isMintRoute(address route) external view returns (bool) {
+        return _bridgeStorage().mintRoute[route];
+    }
+
+    /// @notice Turn native issuance off for good: mint, burn and mintTo revert
+    ///         from then on. Spokes run with issuance off, so their supply only
+    ///         changes through the bridge and stays backed by the hub lockbox.
+    /// @dev One-way. There is no function that turns issuance back on.
+    function disableIssuance() external onlyAdmin {
+        BridgeStorage storage $ = _bridgeStorage();
+        if ($.issuanceDisabled) revert IssuanceDisabled();
+        $.issuanceDisabled = true;
+        emit NativeIssuanceDisabled();
+    }
+
+    /// @notice Propose the bridge adapter allowed to call bridgeMint and
+    ///         bridgeBurn. Takes effect through acceptBridge after UPGRADE_DELAY.
+    ///         A new proposal replaces a pending one and restarts the delay.
+    /// @dev Only with issuance disabled, so the bridge never runs next to
+    ///      native issuance on the same chain.
+    function proposeBridge(address newBridge) external onlyAdmin {
+        BridgeStorage storage $ = _bridgeStorage();
+        if (!$.issuanceDisabled) revert IssuanceNotDisabled();
+        if (newBridge == address(0)) revert InvalidBridge();
+        uint256 eta = block.timestamp + UPGRADE_DELAY;
+        $.pendingBridge = newBridge;
+        $.pendingBridgeEta = eta;
+        emit BridgeProposed(newBridge, eta);
+    }
+
+    /// @notice Activate the pending bridge once its delay has passed.
+    function acceptBridge() external onlyAdmin {
+        BridgeStorage storage $ = _bridgeStorage();
+        address pending = $.pendingBridge;
+        if (pending == address(0)) revert NoPendingBridge();
+        if (block.timestamp < $.pendingBridgeEta) revert BridgeTimelockNotExpired();
+        address old = $.bridge;
+        $.bridge = pending;
+        $.pendingBridge = address(0);
+        $.pendingBridgeEta = 0;
+        emit BridgeAccepted(old, pending);
+    }
+
+    /// @notice Emergency brake: remove the active bridge and cancel any pending
+    ///         one, at once. Stops bridge credits and debits on this chain until
+    ///         a new bridge is proposed and accepted.
+    function clearBridge() external onlyAdmin {
+        BridgeStorage storage $ = _bridgeStorage();
+        address old = $.bridge;
+        address cancelled = $.pendingBridge;
+        $.bridge = address(0);
+        $.pendingBridge = address(0);
+        $.pendingBridgeEta = 0;
+        emit BridgeCleared(old, cancelled);
+    }
+
+    /// @notice Credit a cross-chain transfer. A mint skips the transfer-time
+    ///         checks in _update, so freeze, sanctions and the supply cap are
+    ///         checked here.
+    function bridgeMint(address to, uint256 amount) external onlyBridge whenNotPaused {
+        if (frozen[to]) revert FrozenAccount();
+        address list = sanctionsList;
+        if (list != address(0) && ISanctionsList(list).isSanctioned(to)) {
+            revert SanctionedRecipient(to);
+        }
+        require(
+            maxSupply == 0 || totalSupply() + amount <= maxSupply,
+            "Exceeds max supply"
+        );
+        _mint(to, amount);
+    }
+
+    /// @notice Debit a cross-chain transfer. Burns only the bridge's own
+    ///         balance: the holder first transfers to the bridge (allowance and
+    ///         transfer-time checks apply), so third-party balances stay
+    ///         unburnable, as with burn().
+    function bridgeBurn(uint256 amount) external onlyBridge whenNotPaused {
+        _burn(_msgSender(), amount);
+    }
+
+    /// @notice Register or remove a mint route: a fixed-destination forwarding
+    ///         contract that bridges what it receives to one spoke depository.
+    function setMintRoute(address route, bool allowed) external onlyAdmin {
+        if (route == address(0)) revert InvalidMintRoute();
+        _bridgeStorage().mintRoute[route] = allowed;
+        emit MintRouteUpdated(route, allowed);
+    }
+
+    /// @notice Mint into a registered route, with the same checks as mint().
+    ///         Lets a hub quorum Mint go straight to a spoke depository.
+    function mintTo(address route, uint256 amount) external onlyController whenNotPaused {
+        BridgeStorage storage $ = _bridgeStorage();
+        if ($.issuanceDisabled) revert IssuanceDisabled();
+        if (!$.mintRoute[route]) revert NotMintRoute(route);
+        if (frozen[route]) revert FrozenAccount();
+        require(
+            maxSupply == 0 || totalSupply() + amount <= maxSupply,
+            "Exceeds max supply"
+        );
+        _mint(route, amount);
     }
 
     function _update(

@@ -22,6 +22,56 @@ interface IIDRP {
     function pause() external;
 
     function unpause() external;
+
+    function mintTo(address route, uint256 amount) external;
+}
+
+// Minimal LayerZero OFT types, ABI-identical to IOFT in @layerzerolabs/oft-evm.
+struct SendParam {
+    uint32 dstEid;
+    bytes32 to;
+    uint256 amountLD;
+    uint256 minAmountLD;
+    bytes extraOptions;
+    bytes composeMsg;
+    bytes oftCmd;
+}
+
+struct MessagingFee {
+    uint256 nativeFee;
+    uint256 lzTokenFee;
+}
+
+struct MessagingReceipt {
+    bytes32 guid;
+    uint64 nonce;
+    MessagingFee fee;
+}
+
+struct OFTReceipt {
+    uint256 amountSentLD;
+    uint256 amountReceivedLD;
+}
+
+interface IOFT {
+    function quoteSend(
+        SendParam calldata sendParam,
+        bool payInLzToken
+    ) external view returns (MessagingFee memory);
+
+    function send(
+        SendParam calldata sendParam,
+        MessagingFee calldata fee,
+        address refundAddress
+    ) external payable returns (MessagingReceipt memory, OFTReceipt memory);
+}
+
+/// @dev A mint route: forwards its whole balance over the bridge to a fixed
+///      recipient on a fixed chain.
+interface IBridgeForwarder {
+    function quote() external view returns (MessagingFee memory);
+
+    function forward() external payable returns (MessagingReceipt memory);
 }
 
 contract IDRPController is
@@ -117,6 +167,26 @@ contract IDRPController is
     // Initial admin transfer delay (passed to ACDAR's __init):
     uint48 public constant DEFAULT_ADMIN_DELAY = 48 hours;
 
+    // Cross-chain (LayerZero OFT, hub and spoke). All state lives in one
+    // ERC-7201 namespace; no sequential slot is added.
+    //   remoteReceiver — contract allowed to apply freeze and pause decided on
+    //                    the hub (brakes only; releases need this chain's quorum).
+    //   hub route      — where a spoke sends redemptions collected here: the
+    //                    spoke's bridge adapter, the hub endpoint id, the hub
+    //                    Controller and pre-built LayerZero executor options.
+    /// @custom:storage-location erc7201:idrp.storage.ControllerBridge
+    struct ControllerBridgeStorage {
+        address remoteReceiver;
+        address hubAdapter;
+        uint32 hubEid;
+        bytes32 hubController;
+        bytes hubOptions;
+    }
+
+    // keccak256(abi.encode(uint256(keccak256("idrp.storage.ControllerBridge")) - 1)) & ~bytes32(uint256(0xff))
+    bytes32 private constant CONTROLLER_BRIDGE_STORAGE_LOCATION =
+        0xf88a922f9c9991fc0b4d4a08b9f46e46193b9f8b9e1d41fa96bf65b999838700;
+
     // Events
     event OperationExecuted(
         OperationType indexed operationType,
@@ -157,9 +227,30 @@ contract IDRPController is
         address indexed oldUpgrader,
         address indexed newUpgrader
     );
+    event RemoteReceiverUpdated(
+        address indexed oldReceiver,
+        address indexed newReceiver
+    );
+    event RemoteOperationExecuted(
+        OperationType indexed operationType,
+        address indexed to
+    );
+    event HubRouteSet(
+        address indexed adapter,
+        uint32 hubEid,
+        address indexed hubController,
+        bytes options
+    );
+    event RedemptionsForwarded(bytes32 indexed guid, uint256 amount);
 
     // Errors
     error NotUpgrader();
+    error NotRemoteReceiver();
+    error RemoteOperationNotAllowed(OperationType operationType);
+    error InvalidHubRoute();
+    error HubRouteNotSet();
+    error FeeTooLow(uint256 required, uint256 sent);
+    error RefundFailed();
 
     // Modifiers
     modifier onlyUpgrader() {
@@ -404,21 +495,10 @@ contract IDRPController is
         // single DEFAULT_ADMIN_ROLE holder keeps that capability. Authorization
         // is still the quorum signatures verified below — submission cannot
         // bypass the quorum.
-        require(
-            hasRole(DEFAULT_ADMIN_ROLE, msg.sender) ||
-                hasRole(OFFICER_ROLE, msg.sender) ||
-                hasRole(MANAGER_ROLE, msg.sender) ||
-                hasRole(DIRECTOR_ROLE, msg.sender) ||
-                hasRole(COMMISSIONER_ROLE, msg.sender),
-            "Caller does not have the required role"
-        );
+        _checkSubmitter();
 
         // Ensure the operation is not expired
-        require(block.timestamp <= deadline, "Operation expired");
-        require(
-            deadline <= block.timestamp + MAX_DEADLINE_DURATION,
-            "Deadline too far"
-        );
+        _checkDeadline(deadline);
 
         // Validate 'to' parameter based on operation type
         if (
@@ -431,6 +511,64 @@ contract IDRPController is
             require(to != address(0), "Invalid target address");
         }
 
+        // Quorum rule, operation hash, signatures, replay marking
+        _verifyQuorum(
+            operationType,
+            to,
+            amount,
+            operationIdentifier,
+            deadline,
+            signatures
+        );
+
+        // Execute the operation
+        if (operationType == OperationType.Mint) {
+            IIDRP(idrpToken).mint(amount);
+        } else if (operationType == OperationType.Burn) {
+            IIDRP(idrpToken).burn(to, amount);
+        } else if (operationType == OperationType.Freeze) {
+            IIDRP(idrpToken).freeze(to);
+        } else if (operationType == OperationType.Unfreeze) {
+            IIDRP(idrpToken).unfreeze(to);
+        } else if (operationType == OperationType.Pause) {
+            IIDRP(idrpToken).pause();
+        } else if (operationType == OperationType.Unpause) {
+            IIDRP(idrpToken).unpause();
+        }
+
+        emit OperationExecuted(operationType, to, amount, operationIdentifier);
+    }
+
+    // Caller gate shared by every quorum submission path.
+    function _checkSubmitter() internal view {
+        require(
+            hasRole(DEFAULT_ADMIN_ROLE, msg.sender) ||
+                hasRole(OFFICER_ROLE, msg.sender) ||
+                hasRole(MANAGER_ROLE, msg.sender) ||
+                hasRole(DIRECTOR_ROLE, msg.sender) ||
+                hasRole(COMMISSIONER_ROLE, msg.sender),
+            "Caller does not have the required role"
+        );
+    }
+
+    function _checkDeadline(uint256 deadline) internal view {
+        require(block.timestamp <= deadline, "Operation expired");
+        require(
+            deadline <= block.timestamp + MAX_DEADLINE_DURATION,
+            "Deadline too far"
+        );
+    }
+
+    // Rule lookup, EIP-712 hash, signature check and replay marking, shared by
+    // executeOperation and the mint-route entry points.
+    function _verifyQuorum(
+        OperationType operationType,
+        address to,
+        uint256 amount,
+        string calldata operationIdentifier,
+        uint256 deadline,
+        bytes[] calldata signatures
+    ) internal {
         // Get the appropriate quorum rule for this operation and amount
         QuorumRule memory rule = getQuorumRule(operationType, amount);
 
@@ -452,23 +590,209 @@ contract IDRPController is
 
         // Mark operation hash as used to prevent replay
         usedSignatures[operationHash] = true;
+    }
 
-        // Execute the operation
-        if (operationType == OperationType.Mint) {
-            IIDRP(idrpToken).mint(amount);
-        } else if (operationType == OperationType.Burn) {
-            IIDRP(idrpToken).burn(to, amount);
-        } else if (operationType == OperationType.Freeze) {
+    // ─────────────────────────────────────────────────────────────────────────
+    // Cross-chain: mint routes (hub), redemptions to the hub (spoke), and
+    // brakes decided on the hub (spoke)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @notice Quorum Mint into a registered mint route instead of the
+    ///         depository. Same caller gate, deadline limits, Mint quorum rules
+    ///         and signed struct as executeOperation; `to` is the route, so the
+    ///         signers approve the destination. Anyone may then call the route's
+    ///         forward().
+    function executeMintTo(
+        address route,
+        uint256 amount,
+        string calldata operationIdentifier,
+        uint256 deadline,
+        bytes[] calldata signatures
+    ) external {
+        _executeMintTo(route, amount, operationIdentifier, deadline, signatures);
+    }
+
+    /// @notice executeMintTo plus the route's bridge send, in one transaction:
+    ///         if the send cannot go through, nothing is minted. The caller pays
+    ///         the LayerZero fee; any excess is refunded.
+    function executeMintAndBridge(
+        address route,
+        uint256 amount,
+        string calldata operationIdentifier,
+        uint256 deadline,
+        bytes[] calldata signatures
+    ) external payable returns (bytes32 guid) {
+        _executeMintTo(route, amount, operationIdentifier, deadline, signatures);
+        uint256 fee = IBridgeForwarder(route).quote().nativeFee;
+        if (msg.value < fee) revert FeeTooLow(fee, msg.value);
+        guid = IBridgeForwarder(route).forward{value: fee}().guid;
+        _refund(msg.value - fee);
+    }
+
+    function _executeMintTo(
+        address route,
+        uint256 amount,
+        string calldata operationIdentifier,
+        uint256 deadline,
+        bytes[] calldata signatures
+    ) internal {
+        _checkSubmitter();
+        _checkDeadline(deadline);
+        require(route != address(0), "Invalid target address");
+        _verifyQuorum(
+            OperationType.Mint,
+            route,
+            amount,
+            operationIdentifier,
+            deadline,
+            signatures
+        );
+        IIDRP(idrpToken).mintTo(route, amount);
+        emit OperationExecuted(
+            OperationType.Mint,
+            route,
+            amount,
+            operationIdentifier
+        );
+    }
+
+    function _controllerBridgeStorage()
+        private
+        pure
+        returns (ControllerBridgeStorage storage $)
+    {
+        assembly {
+            $.slot := CONTROLLER_BRIDGE_STORAGE_LOCATION
+        }
+    }
+
+    function remoteReceiver() external view returns (address) {
+        return _controllerBridgeStorage().remoteReceiver;
+    }
+
+    /// @notice Set the contract that applies brakes decided on the hub.
+    ///         address(0) switches the path off.
+    function setRemoteReceiver(
+        address receiver
+    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        ControllerBridgeStorage storage $ = _controllerBridgeStorage();
+        emit RemoteReceiverUpdated($.remoteReceiver, receiver);
+        $.remoteReceiver = receiver;
+    }
+
+    /// @notice Freeze or Pause on behalf of the hub, without this chain's
+    ///         quorum. Brakes only: Unfreeze, Unpause and every other operation
+    ///         are refused, so a release always needs this chain's own quorum.
+    function executeRemoteOperation(
+        OperationType operationType,
+        address to
+    ) external {
+        address receiver = _controllerBridgeStorage().remoteReceiver;
+        if (receiver == address(0) || msg.sender != receiver) {
+            revert NotRemoteReceiver();
+        }
+        if (operationType == OperationType.Freeze) {
             IIDRP(idrpToken).freeze(to);
-        } else if (operationType == OperationType.Unfreeze) {
-            IIDRP(idrpToken).unfreeze(to);
         } else if (operationType == OperationType.Pause) {
             IIDRP(idrpToken).pause();
-        } else if (operationType == OperationType.Unpause) {
-            IIDRP(idrpToken).unpause();
+        } else {
+            revert RemoteOperationNotAllowed(operationType);
         }
+        emit RemoteOperationExecuted(operationType, to);
+    }
 
-        emit OperationExecuted(operationType, to, amount, operationIdentifier);
+    /// @notice Fix where forwardRedemptionsToHub sends: this chain's bridge
+    ///         adapter, the hub endpoint id, the hub Controller, and pre-built
+    ///         LayerZero executor options for the delivery on the hub.
+    function setHubRoute(
+        address adapter,
+        uint32 hubEid,
+        address hubController,
+        bytes calldata options
+    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (adapter == address(0) || hubController == address(0)) {
+            revert InvalidHubRoute();
+        }
+        ControllerBridgeStorage storage $ = _controllerBridgeStorage();
+        $.hubAdapter = adapter;
+        $.hubEid = hubEid;
+        $.hubController = bytes32(uint256(uint160(hubController)));
+        $.hubOptions = options;
+        emit HubRouteSet(adapter, hubEid, hubController, options);
+    }
+
+    function hubRoute()
+        external
+        view
+        returns (
+            address adapter,
+            uint32 hubEid,
+            address hubController,
+            bytes memory options
+        )
+    {
+        ControllerBridgeStorage storage $ = _controllerBridgeStorage();
+        return (
+            $.hubAdapter,
+            $.hubEid,
+            address(uint160(uint256($.hubController))),
+            $.hubOptions
+        );
+    }
+
+    function _hubSendParam(
+        uint256 amount
+    ) private view returns (SendParam memory) {
+        ControllerBridgeStorage storage $ = _controllerBridgeStorage();
+        return
+            SendParam(
+                $.hubEid,
+                $.hubController,
+                amount,
+                amount,
+                $.hubOptions,
+                "",
+                ""
+            );
+    }
+
+    /// @notice LayerZero fee for forwarding `amount` to the hub Controller.
+    function quoteForwardToHub(uint256 amount) external view returns (uint256) {
+        return
+            IOFT(_controllerBridgeStorage().hubAdapter)
+                .quoteSend(_hubSendParam(amount), false)
+                .nativeFee;
+    }
+
+    /// @notice Spoke redemptions: send IDRP that users transferred to this
+    ///         Controller over the bridge to the hub Controller, where the hub
+    ///         quorum burns it. The admin fixes the destination; the caller
+    ///         chooses when and how much, and pays the LayerZero fee (any excess
+    ///         is refunded).
+    function forwardRedemptionsToHub(
+        uint256 amount
+    ) external payable returns (bytes32 guid) {
+        _checkSubmitter();
+        address adapter = _controllerBridgeStorage().hubAdapter;
+        if (adapter == address(0)) revert HubRouteNotSet();
+
+        SendParam memory p = _hubSendParam(amount);
+        MessagingFee memory fee = IOFT(adapter).quoteSend(p, false);
+        if (msg.value < fee.nativeFee) revert FeeTooLow(fee.nativeFee, msg.value);
+        IERC20(idrpToken).forceApprove(adapter, amount);
+        (MessagingReceipt memory receipt, ) = IOFT(adapter).send{
+            value: fee.nativeFee
+        }(p, fee, msg.sender);
+        guid = receipt.guid;
+        emit RedemptionsForwarded(guid, amount);
+        _refund(msg.value - fee.nativeFee);
+    }
+
+    function _refund(uint256 excess) private {
+        if (excess > 0) {
+            (bool ok, ) = payable(msg.sender).call{value: excess}("");
+            if (!ok) revert RefundFailed();
+        }
     }
 
     // Specialized function to verify unpause signatures with OR logic

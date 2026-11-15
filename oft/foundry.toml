@@ -1,0 +1,46 @@
+# Tests and the compliance contracts. Compiler settings follow the repository's Hardhat build
+# (solc 0.8.28, optimizer 200 runs, Hardhat's default EVM target "paris") so the IDRP contracts
+# are tested as they are deployed.
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+cache_path = "cache"
+libs = ["node_modules"]
+solc_version = "0.8.28"
+optimizer = true
+optimizer_runs = 200
+evm_version = "paris"
+allow_paths = ["../contracts"]
+remappings = [
+  "idrp/=../contracts/",
+  "@layerzerolabs/=node_modules/@layerzerolabs/",
+  "@openzeppelin/contracts/=node_modules/@openzeppelin/contracts/",
+  "@openzeppelin/contracts-upgradeable/=node_modules/@openzeppelin/contracts-upgradeable/",
+  "solidity-bytes-utils/=node_modules/solidity-bytes-utils/",
+  "forge-std/=node_modules/forge-std/src/",
+]
+
+# LayerZero's OFTLockUnlock (hub lockbox) and OFTBurnSelfMint (spoke adapter), built with
+# LayerZero's own settings for console-oft-evm-contracts 1.2.96, including OpenZeppelin 5.6.1
+# (installed under the -lz aliases). The runtime and initcode sizes then match LayerZero's
+# published contract-sizes.json. These artifacts are the ones to deploy.
+# Build with: FOUNDRY_PROFILE=lz forge build --sizes
+[profile.lz]
+src = "lz"
+test = "lz"
+script = "lz"
+out = "out-lz"
+cache_path = "cache-lz"
+libs = ["node_modules"]
+solc_version = "0.8.26"
+via_ir = true
+optimizer = true
+optimizer_runs = 400
+evm_version = "cancun"
+remappings = [
+  "@layerzerolabs/=node_modules/@layerzerolabs/",
+  "@openzeppelin/contracts/=node_modules/openzeppelin-contracts-lz/",
+  "@openzeppelin/contracts-upgradeable/=node_modules/openzeppelin-contracts-upgradeable-lz/",
+  "solidity-bytes-utils/contracts/=node_modules/solidity-bytes-utils/contracts/",
+]
