@@ -39,7 +39,6 @@
  */
 
 import fs from "fs";
-import http from "http";
 import https from "https";
 import path from "path";
 import hre from "hardhat";
@@ -78,14 +77,21 @@ const API_TIMEOUT_MS = 8_000;
 const MAX_API_BYTES = 64 * 1024;
 
 function fetchSanctionsApiStatus(baseUrl: string, address: string): Promise<{ status: string; listsChecked: number | null }> {
-  const origin = baseUrl.trim().replace(/\/+$/, "");
-  const target = new URL(`${origin}/v1/check/${encodeURIComponent(address)}?only=sanctions`);
-  if (target.protocol !== "https:" && target.protocol !== "http:") {
-    return Promise.reject(new Error(`Unsupported SANCTIONS_API_URL protocol: ${target.protocol}`));
+  let base: URL;
+  try {
+    base = new URL(baseUrl.trim());
+  } catch {
+    return Promise.reject(new Error("SANCTIONS_API_URL must be a valid https:// URL"));
   }
-  const client = target.protocol === "https:" ? https : http;
+  if (base.protocol !== "https:" || base.username || base.password) {
+    return Promise.reject(new Error("SANCTIONS_API_URL must use an https:// origin without credentials"));
+  }
+  const basePath = base.pathname.replace(/\/+$/, "");
+  const target = new URL(base.origin);
+  target.pathname = `${basePath}/v1/check/${encodeURIComponent(address)}`;
+  target.searchParams.set("only", "sanctions");
   return new Promise((resolve, reject) => {
-    const req = client.get(target, { headers: { Accept: "application/json" }, timeout: API_TIMEOUT_MS }, (res) => {
+    const req = https.get(target, { headers: { Accept: "application/json" }, timeout: API_TIMEOUT_MS }, (res) => {
       const code = res.statusCode ?? 0;
       if (code < 200 || code >= 300) {
         res.resume();
