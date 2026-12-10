@@ -10,8 +10,8 @@
  *
  * The list address is DISCOVERED from the IDRP token's `sanctionsList()`
  * pointer (deployment JSONs drift — on-chain is the source of truth). On
- * ETH / Polygon / BSC that pointer is the real Chainalysis oracle, which we do
- * NOT own — writes there are impossible by design and the script says so.
+ * ETH / Polygon / BSC that pointer is the Chainalysis oracle, which we do
+ * NOT own (writes revert) and which Chainalysis stopped updating in March 2026.
  *
  * USAGE (dry-run by default, like seed-from-opensanctions.ts):
  *
@@ -34,9 +34,12 @@
  *   ALLOW_MAINNET=1         extra ack required on mainnet networks
  *   IDRP_ADDRESS            override the token address (skips deployment JSON)
  *   SANCTIONS_LIST_ADDRESS  override the list address (skips discovery)
+ *   SANCTIONS_API_URL       optional off-chain status cross-check base URL
+ *                           (e.g. https://eaglevirtual.com; GET /v1/check/{addr}?only=sanctions)
  */
 
 import fs from "fs";
+import https from "https";
 import path from "path";
 import hre from "hardhat";
 import { ethers } from "hardhat";
@@ -64,8 +67,72 @@ const LIST_ABI = [
 const MAINNET_NETWORKS = new Set(["mainnet", "polygon", "bsc", "kaia", "tron"]);
 const TRON_NETWORKS = new Set(["tron", "nile", "shasta"]);
 
-/** The real Chainalysis oracle (same address on ETH/Polygon/BSC). Not ours. */
+/**
+ * Legacy Chainalysis oracle (same address on ETH/Polygon/BSC). Not ours.
+ * Chainalysis stopped updating this contract in March 2026; consider deploying
+ * IDRP's own `SanctionsList` clone (or another maintained oracle) on those chains.
+ */
 const CHAINALYSIS_ORACLE = "0x40C57923924B5c5c5455c48D93317139ADDaC8fb";
+const API_TIMEOUT_MS = 8_000;
+const MAX_API_BYTES = 64 * 1024;
+
+function fetchSanctionsApiStatus(baseUrl: string, address: string): Promise<{ status: string; listsChecked: number | null }> {
+  let base: URL;
+  try {
+    base = new URL(baseUrl.trim());
+  } catch {
+    return Promise.reject(new Error("SANCTIONS_API_URL must be a valid https:// URL"));
+  }
+  if (base.protocol !== "https:" || base.username || base.password) {
+    return Promise.reject(new Error("SANCTIONS_API_URL must use an https:// origin without credentials"));
+  }
+  const basePath = base.pathname.replace(/\/+$/, "");
+  const target = new URL(base.origin);
+  target.pathname = `${basePath}/v1/check/${encodeURIComponent(address)}`;
+  target.searchParams.set("only", "sanctions");
+  return new Promise((resolve, reject) => {
+    const req = https.get(target, { headers: { Accept: "application/json" }, timeout: API_TIMEOUT_MS }, (res) => {
+      const code = res.statusCode ?? 0;
+      if (code < 200 || code >= 300) {
+        res.resume();
+        reject(new Error(`Sanctions API returned HTTP ${code}`));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let total = 0;
+      res.on("data", (chunk: Buffer) => {
+        total += chunk.length;
+        if (total > MAX_API_BYTES) {
+          req.destroy(new Error("Sanctions API response exceeded 64 KiB"));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on("end", () => {
+        try {
+          const parsed = JSON.parse(Buffer.concat(chunks).toString("utf-8")) as {
+            sanctions?: { complete?: unknown; status?: unknown; lists_checked?: unknown };
+          };
+          if (parsed.sanctions?.complete !== true) {
+            reject(new Error("Sanctions API read was incomplete"));
+            return;
+          }
+          const st = parsed.sanctions.status;
+          if (st !== "SANCTIONED" && st !== "NONE" && st !== "UNSANCTIONED") {
+            reject(new Error(`Unexpected sanctions API status: ${String(st)}`));
+            return;
+          }
+          const listsChecked = typeof parsed.sanctions.lists_checked === "number" ? parsed.sanctions.lists_checked : null;
+          resolve({ status: st, listsChecked });
+        } catch (err) {
+          reject(err);
+        }
+      });
+    });
+    req.on("timeout", () => req.destroy(new Error(`Sanctions API timed out after ${API_TIMEOUT_MS}ms`)));
+    req.on("error", reject);
+  });
+}
 
 // ── Tron base58check <-> EVM hex ────────────────────────────────────────────
 
@@ -166,22 +233,37 @@ async function main() {
   }
   console.log(`list:    ${fmtAddr(listAddress, isTron)}`);
 
+  const isLegacyChainalysis =
+    listAddress.toLowerCase() === CHAINALYSIS_ORACLE.toLowerCase();
+  if (isLegacyChainalysis) {
+    console.warn(
+      "WARN:    Chainalysis stopped updating 0x40C5…C8fb in March 2026. On-chain reads reflect pre-cutoff state only.",
+    );
+  }
+
   const readList = new Contract(listAddress, LIST_ABI, ethers.provider);
   const owner = (await readList.owner().catch(() => null)) as string | null;
   console.log(`owner:   ${owner ? fmtAddr(owner, isTron) : "(no owner() — unexpected contract?)"}`);
 
   // Status is always available.
+  const apiUrl = process.env.SANCTIONS_API_URL?.trim();
   console.log("");
   for (const w of wallets) {
     const sanctioned = (await readList.isSanctioned(w)) as boolean;
     console.log(`isSanctioned(${fmtAddr(w, isTron)}) = ${sanctioned}`);
+    if (apiUrl) {
+      const queryAddr = isTron ? hexToTronBase58(w) : w;
+      const apiRes = await fetchSanctionsApiStatus(apiUrl, queryAddr);
+      const scope = apiRes.listsChecked !== null ? ` (${apiRes.listsChecked} lists)` : "";
+      console.log(`apiStatus(${queryAddr}) = ${apiRes.status}${scope}`);
+    }
   }
   if (action === "status") return;
 
   // ── Write path guards ──
-  if (listAddress.toLowerCase() === CHAINALYSIS_ORACLE.toLowerCase()) {
+  if (isLegacyChainalysis) {
     throw new Error(
-      "This chain points at the REAL Chainalysis oracle — we are not its owner and cannot add/remove entries. Chainalysis manages that list.",
+      "This chain points at the legacy Chainalysis oracle (stopped updating March 2026) — we are not its owner and cannot add/remove entries.",
     );
   }
   if (MAINNET_NETWORKS.has(networkName) && process.env.ALLOW_MAINNET !== "1") {
