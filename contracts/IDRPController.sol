@@ -90,6 +90,11 @@ contract IDRPController is
     // Max deadline duration for operations
     uint256 public constant MAX_DEADLINE_DURATION = 7 days;
 
+    // Bounds on signature verification work. A tier names at most 8 roles
+    // (each quorum role twice); a call carries at most 32 signatures.
+    uint256 public constant MAX_REQUIRED_ROLES = 8;
+    uint256 public constant MAX_SIGNATURES = 32;
+
     // Upgrade timelock
     uint256 public constant UPGRADE_DELAY = 48 hours;
     uint256 public upgradeScheduledAt;
@@ -285,6 +290,7 @@ contract IDRPController is
             );
             bytes32[] memory roles = rules[i].requiredRoles;
             require(roles.length > 0, "Rule has no required roles");
+            require(roles.length <= MAX_REQUIRED_ROLES, "Too many required roles");
             for (uint256 j = 0; j < roles.length; j++) {
                 require(_isQuorumRole(roles[j]), "Unknown quorum role");
             }
@@ -436,6 +442,8 @@ contract IDRPController is
                 hasRole(COMMISSIONER_ROLE, msg.sender),
             "Caller does not have the required role"
         );
+
+        require(signatures.length <= MAX_SIGNATURES, "Too many signatures");
 
         // Ensure the operation is not expired
         require(block.timestamp <= deadline, "Operation expired");
