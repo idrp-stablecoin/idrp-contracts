@@ -339,10 +339,16 @@ contract IDRPController is
 
     /// @notice Schedule a CHANGE to existing quorum rules. Validates eagerly
     ///         (fail fast), then queues behind the UPGRADE_DELAY timelock.
+    ///         An op type with no rules yet must use setQuorumRules, so a queued
+    ///         change can never replace a first policy that was set after it.
     function scheduleQuorumRules(
         OperationType operationType,
         QuorumRule[] calldata rules
     ) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        require(
+            quorumRules[operationType].length > 0,
+            "No active rules: use set"
+        );
         _validateQuorumRules(rules);
 
         PendingQuorum storage pending = pendingQuorumRules[operationType];
