@@ -272,8 +272,10 @@ contract IDRPController is
     // has rules must go through scheduleQuorumRules → wait UPGRADE_DELAY →
     // applyQuorumRules; cancelQuorumRules aborts a pending change.
 
-    // Validates ranges are contiguous: start at 0, no gaps, end at type(uint256).max
-    function _validateQuorumRules(QuorumRule[] calldata rules) internal pure {
+    // Validates ranges are contiguous: start at 0, no gaps, end at type(uint256).max.
+    // Every tier must require at least one signature, and only the four quorum
+    // roles can be required: any other role could never be signed for.
+    function _validateQuorumRules(QuorumRule[] memory rules) internal pure {
         require(rules.length > 0, "Rules cannot be empty");
 
         for (uint256 i = 0; i < rules.length; i++) {
@@ -281,6 +283,11 @@ contract IDRPController is
                 rules[i].minAmount < rules[i].maxAmount,
                 "Invalid range"
             );
+            bytes32[] memory roles = rules[i].requiredRoles;
+            require(roles.length > 0, "Rule has no required roles");
+            for (uint256 j = 0; j < roles.length; j++) {
+                require(_isQuorumRole(roles[j]), "Unknown quorum role");
+            }
             if (i == 0) {
                 require(rules[i].minAmount == 0, "First rule must start at 0");
             } else {
@@ -294,6 +301,14 @@ contract IDRPController is
             rules[rules.length - 1].maxAmount == type(uint256).max,
             "Last rule must cover max amount"
         );
+    }
+
+    function _isQuorumRole(bytes32 role) internal pure returns (bool) {
+        return
+            role == OFFICER_ROLE ||
+            role == MANAGER_ROLE ||
+            role == DIRECTOR_ROLE ||
+            role == COMMISSIONER_ROLE;
     }
 
     function _writeQuorumRules(
@@ -357,6 +372,9 @@ contract IDRPController is
             block.timestamp >= pending.scheduledAt + UPGRADE_DELAY,
             "Timelock not expired"
         );
+        // Re-check at apply time: a change queued by an earlier implementation
+        // was validated by that implementation's rules, not these.
+        _validateQuorumRules(pending.rules);
 
         delete quorumRules[operationType];
         uint256 len = pending.rules.length;
