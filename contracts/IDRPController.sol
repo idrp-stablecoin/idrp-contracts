@@ -95,6 +95,9 @@ contract IDRPController is
     uint256 public constant MAX_REQUIRED_ROLES = 8;
     uint256 public constant MAX_SIGNATURES = 32;
 
+    // Role-mask bits for all four quorum roles (see _roleIndex).
+    uint256 private constant ALL_ROLE_BITS = 15;
+
     // Upgrade timelock
     uint256 public constant UPGRADE_DELAY = 48 hours;
     uint256 public upgradeScheduledAt;
@@ -292,7 +295,7 @@ contract IDRPController is
             require(roles.length > 0, "Rule has no required roles");
             require(roles.length <= MAX_REQUIRED_ROLES, "Too many required roles");
             for (uint256 j = 0; j < roles.length; j++) {
-                require(_isQuorumRole(roles[j]), "Unknown quorum role");
+                require(_roleIndex(roles[j]) < 4, "Unknown quorum role");
             }
             if (i == 0) {
                 require(rules[i].minAmount == 0, "First rule must start at 0");
@@ -307,14 +310,6 @@ contract IDRPController is
             rules[rules.length - 1].maxAmount == type(uint256).max,
             "Last rule must cover max amount"
         );
-    }
-
-    function _isQuorumRole(bytes32 role) internal pure returns (bool) {
-        return
-            role == OFFICER_ROLE ||
-            role == MANAGER_ROLE ||
-            role == DIRECTOR_ROLE ||
-            role == COMMISSIONER_ROLE;
     }
 
     function _writeQuorumRules(
@@ -503,51 +498,24 @@ contract IDRPController is
         emit OperationExecuted(operationType, to, amount, operationIdentifier);
     }
 
-    // Specialized function to verify unpause signatures with OR logic
-    // Each signer can only contribute to one role to prevent multi-role bypass
+    // Unpause accepts either of two fixed sets of three roles:
+    //   1. officer + manager + director
+    //   2. manager + director + commissioner
+    // Each distinct signer fills at most one role.
     function verifyUnpauseSignatures(
         bytes32 operationHash,
         bytes[] calldata signatures
     ) internal view {
         require(!usedSignatures[operationHash], "Operation hash already used");
 
-        bool hasOfficer = false;
-        bool hasManager = false;
-        bool hasDirector = false;
-        bool hasCommissioner = false;
-
-        address[] memory seenSigners = new address[](signatures.length);
-        uint256 seenCount = 0;
-
-        for (uint256 i = 0; i < signatures.length; i++) {
-            address signer = recoverSigner(operationHash, signatures[i]);
-
-            // Check duplicate signer
-            bool isDuplicate = false;
-            for (uint256 j = 0; j < seenCount; j++) {
-                if (seenSigners[j] == signer) {
-                    isDuplicate = true;
-                    break;
-                }
-            }
-            if (isDuplicate) continue;
-
-            seenSigners[seenCount] = signer;
-            seenCount++;
-
-            // Each signer only contributes to first matching role
-            if (!hasOfficer && hasRole(OFFICER_ROLE, signer)) hasOfficer = true;
-            else if (!hasManager && hasRole(MANAGER_ROLE, signer)) hasManager = true;
-            else if (!hasDirector && hasRole(DIRECTOR_ROLE, signer)) hasDirector = true;
-            else if (!hasCommissioner && hasRole(COMMISSIONER_ROLE, signer)) hasCommissioner = true;
-        }
-
-        // Check for valid combinations:
-        // 1. officer + manager + director
-        // 2. manager + director + commissioner
+        (uint256[] memory masks, uint256 count) = _signerRoleMasks(
+            operationHash,
+            signatures,
+            ALL_ROLE_BITS
+        );
         bool validCombination =
-            (hasOfficer && hasManager && hasDirector) ||
-            (hasManager && hasDirector && hasCommissioner);
+            _canAssign(masks, count, [uint256(1), 1, 1, 0]) ||
+            _canAssign(masks, count, [uint256(0), 1, 1, 1]);
 
         require(validCombination, "Invalid signature combination for unpause");
     }
@@ -604,8 +572,9 @@ contract IDRPController is
             );
     }
 
-    // Verify that all required signatures are present and valid
-    // Each signer can only satisfy one role to prevent multi-role bypass
+    // Verify that distinct signers can fill every required role, one role each.
+    // A role listed twice needs two distinct signers holding it. The result does
+    // not depend on the order of the signatures.
     function verifySignatures(
         bytes32 operationHash,
         bytes32[] memory requiredRoles,
@@ -613,42 +582,119 @@ contract IDRPController is
     ) internal view {
         require(!usedSignatures[operationHash], "Operation hash already used");
 
-        address[] memory usedSigners = new address[](requiredRoles.length);
-        uint256 usedCount = 0;
-
-        // For each required role, verify at least one signature from that role is present
+        uint256[4] memory need;
+        uint256 roleBits = 0;
         for (uint256 i = 0; i < requiredRoles.length; i++) {
-            bool roleSignatureFound = false;
-            bytes32 role = requiredRoles[i];
+            uint256 index = _roleIndex(requiredRoles[i]);
+            // Validation keeps other roles out of stored rules; never count one as met.
+            require(
+                index < 4,
+                string(abi.encodePacked("Missing signature for role: ", requiredRoles[i]))
+            );
+            need[index]++;
+            roleBits |= 1 << index;
+        }
 
-            for (uint256 j = 0; j < signatures.length; j++) {
-                address recoveredSigner = recoverSigner(
-                    operationHash,
-                    signatures[j]
-                );
+        (uint256[] memory masks, uint256 count) = _signerRoleMasks(
+            operationHash,
+            signatures,
+            roleBits
+        );
 
-                // Check if this signer was already used for another role
-                bool alreadyUsed = false;
-                for (uint256 k = 0; k < usedCount; k++) {
-                    if (usedSigners[k] == recoveredSigner) {
-                        alreadyUsed = true;
-                        break;
-                    }
-                }
+        // Name the first required role that has too few holders on its own.
+        for (uint256 i = 0; i < requiredRoles.length; i++) {
+            uint256 index = _roleIndex(requiredRoles[i]);
+            require(
+                _holders(masks, count, 1 << index) >= need[index],
+                string(abi.encodePacked("Missing signature for role: ", requiredRoles[i]))
+            );
+        }
+        // Roles that are each covered can still compete for the same signers.
+        require(
+            _canAssign(masks, count, need),
+            "Signers cannot cover required roles"
+        );
+    }
 
-                if (!alreadyUsed && hasRole(role, recoveredSigner)) {
-                    usedSigners[usedCount] = recoveredSigner;
-                    usedCount++;
-                    roleSignatureFound = true;
+    // Position of a quorum role in a role mask: officer 0, manager 1,
+    // director 2, commissioner 3. Any other role returns 4.
+    function _roleIndex(bytes32 role) internal pure returns (uint256) {
+        if (role == OFFICER_ROLE) return 0;
+        if (role == MANAGER_ROLE) return 1;
+        if (role == DIRECTOR_ROLE) return 2;
+        if (role == COMMISSIONER_ROLE) return 3;
+        return 4;
+    }
+
+    // Recovers each signature once. For every distinct signer, returns a mask
+    // of the quorum roles in `roleBits` that it holds. A repeated signer is
+    // counted once.
+    function _signerRoleMasks(
+        bytes32 operationHash,
+        bytes[] calldata signatures,
+        uint256 roleBits
+    ) internal view returns (uint256[] memory masks, uint256 count) {
+        address[] memory signers = new address[](signatures.length);
+        masks = new uint256[](signatures.length);
+
+        for (uint256 i = 0; i < signatures.length; i++) {
+            address signer = recoverSigner(operationHash, signatures[i]);
+
+            bool repeated = false;
+            for (uint256 j = 0; j < count; j++) {
+                if (signers[j] == signer) {
+                    repeated = true;
                     break;
                 }
             }
+            if (repeated) continue;
 
-            require(
-                roleSignatureFound,
-                string(abi.encodePacked("Missing signature for role: ", role))
-            );
+            uint256 mask = 0;
+            if (roleBits & 1 != 0 && hasRole(OFFICER_ROLE, signer)) mask |= 1;
+            if (roleBits & 2 != 0 && hasRole(MANAGER_ROLE, signer)) mask |= 2;
+            if (roleBits & 4 != 0 && hasRole(DIRECTOR_ROLE, signer)) mask |= 4;
+            if (roleBits & 8 != 0 && hasRole(COMMISSIONER_ROLE, signer)) mask |= 8;
+
+            signers[count] = signer;
+            masks[count] = mask;
+            count++;
         }
+    }
+
+    // Number of signers holding at least one role in `roleSet`.
+    function _holders(
+        uint256[] memory masks,
+        uint256 count,
+        uint256 roleSet
+    ) internal pure returns (uint256 holders) {
+        for (uint256 i = 0; i < count; i++) {
+            if (masks[i] & roleSet != 0) holders++;
+        }
+    }
+
+    // True when distinct signers can be assigned one-to-one to the required
+    // slots, where need[k] is the number of slots for role k. By Hall's
+    // theorem this holds exactly when, for every set S of needed roles, the
+    // signers holding at least one role in S are at least as many as the
+    // slots of S. With four roles there are at most 15 sets to check.
+    function _canAssign(
+        uint256[] memory masks,
+        uint256 count,
+        uint256[4] memory need
+    ) internal pure returns (bool) {
+        uint256 neededBits = 0;
+        for (uint256 k = 0; k < 4; k++) {
+            if (need[k] > 0) neededBits |= 1 << k;
+        }
+        for (uint256 roleSet = 1; roleSet <= ALL_ROLE_BITS; roleSet++) {
+            if (roleSet & ~neededBits != 0) continue;
+            uint256 slots = 0;
+            for (uint256 k = 0; k < 4; k++) {
+                if (roleSet & (1 << k) != 0) slots += need[k];
+            }
+            if (_holders(masks, count, roleSet) < slots) return false;
+        }
+        return true;
     }
 
     // Helper to recover the signer of a signature
