@@ -720,7 +720,22 @@ contract IDRPController is
 
         require(v == 27 || v == 28, "Invalid signature 'v' value");
 
-        return ecrecover(hash, v, r, s);
+        // ecrecover returns address(0) when the values recover no signer.
+        address signer = ecrecover(hash, v, r, s);
+        require(signer != address(0), "Invalid signature");
+        return signer;
+    }
+
+    // Quorum roles are held by accounts that sign, so address(0) can never hold one.
+    function _grantRole(
+        bytes32 role,
+        address account
+    ) internal override returns (bool) {
+        require(
+            account != address(0) || _roleIndex(role) == 4,
+            "Invalid signer address"
+        );
+        return super._grantRole(role, account);
     }
 
     // Schedule an upgrade with 48h timelock
