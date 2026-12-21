@@ -41,11 +41,12 @@ contract IDRPController is
     }
 
     // Role definitions.
-    // ADMIN_ROLE and DEFAULT_ADMIN_ROLE were removed in v3 (no-access-control
-    // refactor); they collapsed to the single `admin` slot below. The four
-    // quorum-signer roles remain in AccessControlUpgradeable because they have
-    // many holders each (staff/executors); admin manages them via the overridden
-    // grantRole/revokeRole entry points.
+    // The four quorum-signer roles. DEFAULT_ADMIN_ROLE is a single holder managed
+    // by AccessControlDefaultAdminRules, and is the role admin of all four.
+    // keccak256("ADMIN_ROLE") was retired in v3 and grants nothing, but proxies
+    // migrated from v2 can still hold members of it in storage. Never reuse that
+    // identifier: those members would be accepted again. Remove a leftover member
+    // with revokeRole, called by the default admin.
     bytes32 public constant OFFICER_ROLE = keccak256("OFFICER_ROLE");
     bytes32 public constant MANAGER_ROLE = keccak256("MANAGER_ROLE");
     bytes32 public constant DIRECTOR_ROLE = keccak256("DIRECTOR_ROLE");
