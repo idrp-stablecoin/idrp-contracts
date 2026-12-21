@@ -1,4 +1,5 @@
 import hre from "hardhat";
+import { expect } from "chai";
 
 // Shared setup for the CertiK (December 2026) finding tests.
 
@@ -109,4 +110,18 @@ export async function emptyPendingTierRoles(controllerAddress: string, op: Opera
     hre.ethers.toBeHex(rolesLenSlot),
     hre.ethers.ZeroHash,
   ]);
+}
+
+// The message appends the raw 32-byte role id, so compare the revert bytes.
+export async function expectMissingRole(p: Promise<any>, role: string) {
+  let data: string | undefined;
+  try {
+    await p;
+  } catch (e: any) {
+    data = e.data ?? e.error?.data;
+  }
+  expect(data, "expected a revert").to.not.equal(undefined);
+  expect(data!.slice(0, 10)).to.equal("0x08c379a0"); // Error(string)
+  const [reason] = hre.ethers.AbiCoder.defaultAbiCoder().decode(["bytes"], "0x" + data!.slice(10));
+  expect(reason).to.equal(hre.ethers.concat([hre.ethers.toUtf8Bytes("Missing signature for role: "), role]));
 }

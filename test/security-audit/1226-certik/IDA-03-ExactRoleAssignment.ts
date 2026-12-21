@@ -3,6 +3,7 @@ import { expect } from "chai";
 import { loadFixture, time } from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import {
   deployFixture,
+  expectMissingRole,
   singleRule,
   OperationType,
   OFFICER_ROLE,
@@ -34,20 +35,6 @@ describe("[CertiK IDA-03] exact role assignment for distinct signers", function 
 
   async function signAll(signers: any[], domain: any, message: any) {
     return Promise.all(signers.map((s) => s.signTypedData(domain, TYPES, message)));
-  }
-
-  // The message appends the raw 32-byte role id, so compare the revert bytes.
-  async function expectMissingRole(p: Promise<any>, role: string) {
-    let data: string | undefined;
-    try {
-      await p;
-    } catch (e: any) {
-      data = e.data ?? e.error?.data;
-    }
-    expect(data, "expected a revert").to.not.equal(undefined);
-    expect(data!.slice(0, 10)).to.equal("0x08c379a0"); // Error(string)
-    const [reason] = hre.ethers.AbiCoder.defaultAbiCoder().decode(["bytes"], "0x" + data!.slice(10));
-    expect(reason).to.equal(hre.ethers.concat([hre.ethers.toUtf8Bytes("Missing signature for role: "), role]));
   }
 
   async function exec(f: any, message: any, sigs: string[]) {

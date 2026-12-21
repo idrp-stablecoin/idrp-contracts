@@ -78,7 +78,8 @@ contract IDRPController is
     // Mapping to track used signatures
     mapping(bytes32 => bool) public usedSignatures;
 
-    // Domain separator for EIP-712
+    // @dev Deprecated: no longer read. The EIP-712 domain is derived from the
+    //      active chain ID in _domainSeparator(). Declared to keep the storage layout.
     bytes32 private DOMAIN_SEPARATOR;
 
     // Typehash for operation approvals - updated to use operationIdentifier instead of nonce
@@ -191,18 +192,6 @@ contract IDRPController is
 
         upgrader = _safeAddress;
         emit UpgraderUpdated(address(0), _safeAddress);
-
-        DOMAIN_SEPARATOR = keccak256(
-            abi.encode(
-                keccak256(
-                    "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
-                ),
-                keccak256(bytes("IDRPController")),
-                keccak256(bytes("1")),
-                block.chainid,
-                address(this)
-            )
-        );
     }
 
     /// @notice One-time migration for proxies originally deployed with OwnableUpgradeable.
@@ -568,7 +557,23 @@ contract IDRPController is
 
         return
             keccak256(
-                abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR, structHash)
+                abi.encodePacked("\x19\x01", _domainSeparator(), structHash)
+            );
+    }
+
+    // EIP-712 domain for the active chain ID and this proxy's address.
+    function _domainSeparator() internal view returns (bytes32) {
+        return
+            keccak256(
+                abi.encode(
+                    keccak256(
+                        "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
+                    ),
+                    keccak256(bytes("IDRPController")),
+                    keccak256(bytes("1")),
+                    block.chainid,
+                    address(this)
+                )
             );
     }
 
