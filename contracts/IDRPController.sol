@@ -133,6 +133,12 @@ contract IDRPController is
         uint256 amount,
         string indexed operationIdentifier
     );
+    // OperationExecuted only logs the keccak256 hash of its indexed string. This
+    // event carries the readable identifier, indexed by that same hash.
+    event OperationIdentifierRecorded(
+        bytes32 indexed operationIdentifierHash,
+        string operationIdentifier
+    );
     event QuorumRulesUpdated(
         OperationType indexed operationType,
         uint256 rulesCount,
@@ -485,6 +491,10 @@ contract IDRPController is
         }
 
         emit OperationExecuted(operationType, to, amount, operationIdentifier);
+        emit OperationIdentifierRecorded(
+            keccak256(bytes(operationIdentifier)),
+            operationIdentifier
+        );
     }
 
     // Unpause accepts either of two fixed sets of three roles:
