@@ -41,11 +41,12 @@ contract IDRPController is
     }
 
     // Role definitions.
-    // ADMIN_ROLE and DEFAULT_ADMIN_ROLE were removed in v3 (no-access-control
-    // refactor); they collapsed to the single `admin` slot below. The four
-    // quorum-signer roles remain in AccessControlUpgradeable because they have
-    // many holders each (staff/executors); admin manages them via the overridden
-    // grantRole/revokeRole entry points.
+    // The four quorum-signer roles. DEFAULT_ADMIN_ROLE is a single holder managed
+    // by AccessControlDefaultAdminRules, and is the role admin of all four.
+    // keccak256("ADMIN_ROLE") was retired in v3 and grants nothing, but proxies
+    // migrated from v2 can still hold members of it in storage. Never reuse that
+    // identifier: those members would be accepted again. Remove a leftover member
+    // with revokeRole, called by the default admin.
     bytes32 public constant OFFICER_ROLE = keccak256("OFFICER_ROLE");
     bytes32 public constant MANAGER_ROLE = keccak256("MANAGER_ROLE");
     bytes32 public constant DIRECTOR_ROLE = keccak256("DIRECTOR_ROLE");
@@ -85,7 +86,8 @@ contract IDRPController is
     // hole the identifier key closes.
     mapping(bytes32 => bool) public usedSignatures;
 
-    // Domain separator for EIP-712
+    // @dev Deprecated: no longer read. The EIP-712 domain is derived from the
+    //      active chain ID in _domainSeparator(). Declared to keep the storage layout.
     bytes32 private DOMAIN_SEPARATOR;
 
     // Typehash for operation approvals - updated to use operationIdentifier instead of nonce
@@ -96,6 +98,14 @@ contract IDRPController is
 
     // Max deadline duration for operations
     uint256 public constant MAX_DEADLINE_DURATION = 7 days;
+
+    // Bounds on signature verification work. A tier names at most 8 roles
+    // (each quorum role twice); a call carries at most 32 signatures.
+    uint256 public constant MAX_REQUIRED_ROLES = 8;
+    uint256 public constant MAX_SIGNATURES = 32;
+
+    // Role-mask bits for all four quorum roles (see _roleIndex).
+    uint256 private constant ALL_ROLE_BITS = 15;
 
     // Upgrade timelock
     uint256 public constant UPGRADE_DELAY = 48 hours;
@@ -130,6 +140,12 @@ contract IDRPController is
         address indexed to,
         uint256 amount,
         string indexed operationIdentifier
+    );
+    // OperationExecuted only logs the keccak256 hash of its indexed string. This
+    // event carries the readable identifier, indexed by that same hash.
+    event OperationIdentifierRecorded(
+        bytes32 indexed operationIdentifierHash,
+        string operationIdentifier
     );
     event QuorumRulesUpdated(
         OperationType indexed operationType,
@@ -190,18 +206,6 @@ contract IDRPController is
 
         upgrader = _safeAddress;
         emit UpgraderUpdated(address(0), _safeAddress);
-
-        DOMAIN_SEPARATOR = keccak256(
-            abi.encode(
-                keccak256(
-                    "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
-                ),
-                keccak256(bytes("IDRPController")),
-                keccak256(bytes("1")),
-                block.chainid,
-                address(this)
-            )
-        );
     }
 
     /// @notice One-time migration for proxies originally deployed with OwnableUpgradeable.
@@ -279,8 +283,10 @@ contract IDRPController is
     // has rules must go through scheduleQuorumRules → wait UPGRADE_DELAY →
     // applyQuorumRules; cancelQuorumRules aborts a pending change.
 
-    // Validates ranges are contiguous: start at 0, no gaps, end at type(uint256).max
-    function _validateQuorumRules(QuorumRule[] calldata rules) internal pure {
+    // Validates ranges are contiguous: start at 0, no gaps, end at type(uint256).max.
+    // Every tier must require at least one signature, and only the four quorum
+    // roles can be required: any other role could never be signed for.
+    function _validateQuorumRules(QuorumRule[] memory rules) internal pure {
         require(rules.length > 0, "Rules cannot be empty");
 
         for (uint256 i = 0; i < rules.length; i++) {
@@ -288,6 +294,12 @@ contract IDRPController is
                 rules[i].minAmount < rules[i].maxAmount,
                 "Invalid range"
             );
+            bytes32[] memory roles = rules[i].requiredRoles;
+            require(roles.length > 0, "Rule has no required roles");
+            require(roles.length <= MAX_REQUIRED_ROLES, "Too many required roles");
+            for (uint256 j = 0; j < roles.length; j++) {
+                require(_roleIndex(roles[j]) < 4, "Unknown quorum role");
+            }
             if (i == 0) {
                 require(rules[i].minAmount == 0, "First rule must start at 0");
             } else {
@@ -331,10 +343,22 @@ contract IDRPController is
 
     /// @notice Schedule a CHANGE to existing quorum rules. Validates eagerly
     ///         (fail fast), then queues behind the UPGRADE_DELAY timelock.
+    ///         An op type with no rules yet must use setQuorumRules, so a queued
+    ///         change can never replace a first policy that was set after it.
     function scheduleQuorumRules(
         OperationType operationType,
         QuorumRule[] calldata rules
     ) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        // Unpause uses the fixed combinations in verifyUnpauseSignatures, so a
+        // new rule would be stored and never enforced.
+        require(
+            operationType != OperationType.Unpause,
+            "Unpause quorum is fixed"
+        );
+        require(
+            quorumRules[operationType].length > 0,
+            "No active rules: use set"
+        );
         _validateQuorumRules(rules);
 
         PendingQuorum storage pending = pendingQuorumRules[operationType];
@@ -364,6 +388,9 @@ contract IDRPController is
             block.timestamp >= pending.scheduledAt + UPGRADE_DELAY,
             "Timelock not expired"
         );
+        // Re-check at apply time: a change queued by an earlier implementation
+        // was validated by that implementation's rules, not these.
+        _validateQuorumRules(pending.rules);
 
         delete quorumRules[operationType];
         uint256 len = pending.rules.length;
@@ -420,6 +447,8 @@ contract IDRPController is
             "Caller does not have the required role"
         );
 
+        require(signatures.length <= MAX_SIGNATURES, "Too many signatures");
+
         // Ensure the operation is not expired
         require(block.timestamp <= deadline, "Operation expired");
         require(
@@ -454,8 +483,19 @@ contract IDRPController is
             "Operation identifier already used"
         );
 
-        // Get the appropriate quorum rule for this operation and amount
-        QuorumRule memory rule = getQuorumRule(operationType, amount);
+        // Tier is chosen from the larger of the declared amount and the target's
+        // balance: callers may escalate, never de-escalate.
+        uint256 basis = amount;
+        if (
+            operationType == OperationType.Freeze ||
+            operationType == OperationType.Unfreeze
+        ) {
+            uint256 bal = IERC20(idrpToken).balanceOf(to);
+            if (bal > basis) basis = bal;
+        }
+
+        // Get the appropriate quorum rule for this operation and basis
+        QuorumRule memory rule = getQuorumRule(operationType, basis);
 
         // Hash the operation data - using operationIdentifier instead of nonce
         bytes32 operationHash = getOperationHash(
@@ -500,10 +540,16 @@ contract IDRPController is
         }
 
         emit OperationExecuted(operationType, to, amount, operationIdentifier);
+        emit OperationIdentifierRecorded(
+            keccak256(bytes(operationIdentifier)),
+            operationIdentifier
+        );
     }
 
-    // Specialized function to verify unpause signatures with OR logic
-    // Each signer can only contribute to one role to prevent multi-role bypass
+    // Unpause accepts either of two fixed sets of three roles:
+    //   1. officer + manager + director
+    //   2. manager + director + commissioner
+    // Each distinct signer fills at most one role.
     //
     // Verifies approval only. Replay is refused by the identifier check in
     // executeOperation, which is the sole caller — any new entry point that
@@ -512,43 +558,14 @@ contract IDRPController is
         bytes32 operationHash,
         bytes[] calldata signatures
     ) internal view {
-        bool hasOfficer = false;
-        bool hasManager = false;
-        bool hasDirector = false;
-        bool hasCommissioner = false;
-
-        address[] memory seenSigners = new address[](signatures.length);
-        uint256 seenCount = 0;
-
-        for (uint256 i = 0; i < signatures.length; i++) {
-            address signer = recoverSigner(operationHash, signatures[i]);
-
-            // Check duplicate signer
-            bool isDuplicate = false;
-            for (uint256 j = 0; j < seenCount; j++) {
-                if (seenSigners[j] == signer) {
-                    isDuplicate = true;
-                    break;
-                }
-            }
-            if (isDuplicate) continue;
-
-            seenSigners[seenCount] = signer;
-            seenCount++;
-
-            // Each signer only contributes to first matching role
-            if (!hasOfficer && hasRole(OFFICER_ROLE, signer)) hasOfficer = true;
-            else if (!hasManager && hasRole(MANAGER_ROLE, signer)) hasManager = true;
-            else if (!hasDirector && hasRole(DIRECTOR_ROLE, signer)) hasDirector = true;
-            else if (!hasCommissioner && hasRole(COMMISSIONER_ROLE, signer)) hasCommissioner = true;
-        }
-
-        // Check for valid combinations:
-        // 1. officer + manager + director
-        // 2. manager + director + commissioner
+        (uint256[] memory masks, uint256 count) = _signerRoleMasks(
+            operationHash,
+            signatures,
+            ALL_ROLE_BITS
+        );
         bool validCombination =
-            (hasOfficer && hasManager && hasDirector) ||
-            (hasManager && hasDirector && hasCommissioner);
+            _canAssign(masks, count, [uint256(1), 1, 1, 0]) ||
+            _canAssign(masks, count, [uint256(0), 1, 1, 1]);
 
         require(validCombination, "Invalid signature combination for unpause");
     }
@@ -580,9 +597,9 @@ contract IDRPController is
         revert("No matching quorum rule found");
     }
 
-    // Has this identifier already executed? The dashboard calls this before it
-    // re-opens a signature request, so signers are never asked to approve an
-    // operation that has already run.
+    // Whether this identifier has executed. Operations executed under the
+    // previous scheme are recorded by digest only, so this returns false for
+    // them; isOperationExecuted answers for both records.
     function isOperationIdentifierUsed(
         string calldata operationIdentifier
     ) external view returns (bool) {
@@ -635,12 +652,29 @@ contract IDRPController is
 
         return
             keccak256(
-                abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR, structHash)
+                abi.encodePacked("\x19\x01", _domainSeparator(), structHash)
             );
     }
 
-    // Verify that all required signatures are present and valid
-    // Each signer can only satisfy one role to prevent multi-role bypass
+    // EIP-712 domain for the active chain ID and this proxy's address.
+    function _domainSeparator() internal view returns (bytes32) {
+        return
+            keccak256(
+                abi.encode(
+                    keccak256(
+                        "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
+                    ),
+                    keccak256(bytes("IDRPController")),
+                    keccak256(bytes("1")),
+                    block.chainid,
+                    address(this)
+                )
+            );
+    }
+
+    // Verify that distinct signers can fill every required role, one role each.
+    // A role listed twice needs two distinct signers holding it. The result does
+    // not depend on the order of the signatures.
     //
     // Verifies approval only. Replay is refused by the identifier check in
     // executeOperation, which is the sole caller — any new entry point that
@@ -650,42 +684,119 @@ contract IDRPController is
         bytes32[] memory requiredRoles,
         bytes[] calldata signatures
     ) internal view {
-        address[] memory usedSigners = new address[](requiredRoles.length);
-        uint256 usedCount = 0;
-
-        // For each required role, verify at least one signature from that role is present
+        uint256[4] memory need;
+        uint256 roleBits = 0;
         for (uint256 i = 0; i < requiredRoles.length; i++) {
-            bool roleSignatureFound = false;
-            bytes32 role = requiredRoles[i];
+            uint256 index = _roleIndex(requiredRoles[i]);
+            // Validation keeps other roles out of stored rules; never count one as met.
+            require(
+                index < 4,
+                string(abi.encodePacked("Missing signature for role: ", requiredRoles[i]))
+            );
+            need[index]++;
+            roleBits |= 1 << index;
+        }
 
-            for (uint256 j = 0; j < signatures.length; j++) {
-                address recoveredSigner = recoverSigner(
-                    operationHash,
-                    signatures[j]
-                );
+        (uint256[] memory masks, uint256 count) = _signerRoleMasks(
+            operationHash,
+            signatures,
+            roleBits
+        );
 
-                // Check if this signer was already used for another role
-                bool alreadyUsed = false;
-                for (uint256 k = 0; k < usedCount; k++) {
-                    if (usedSigners[k] == recoveredSigner) {
-                        alreadyUsed = true;
-                        break;
-                    }
-                }
+        // Name the first required role that has too few holders on its own.
+        for (uint256 i = 0; i < requiredRoles.length; i++) {
+            uint256 index = _roleIndex(requiredRoles[i]);
+            require(
+                _holders(masks, count, 1 << index) >= need[index],
+                string(abi.encodePacked("Missing signature for role: ", requiredRoles[i]))
+            );
+        }
+        // Roles that are each covered can still compete for the same signers.
+        require(
+            _canAssign(masks, count, need),
+            "Signers cannot cover required roles"
+        );
+    }
 
-                if (!alreadyUsed && hasRole(role, recoveredSigner)) {
-                    usedSigners[usedCount] = recoveredSigner;
-                    usedCount++;
-                    roleSignatureFound = true;
+    // Position of a quorum role in a role mask: officer 0, manager 1,
+    // director 2, commissioner 3. Any other role returns 4.
+    function _roleIndex(bytes32 role) internal pure returns (uint256) {
+        if (role == OFFICER_ROLE) return 0;
+        if (role == MANAGER_ROLE) return 1;
+        if (role == DIRECTOR_ROLE) return 2;
+        if (role == COMMISSIONER_ROLE) return 3;
+        return 4;
+    }
+
+    // Recovers each signature once. For every distinct signer, returns a mask
+    // of the quorum roles in `roleBits` that it holds. A repeated signer is
+    // counted once.
+    function _signerRoleMasks(
+        bytes32 operationHash,
+        bytes[] calldata signatures,
+        uint256 roleBits
+    ) internal view returns (uint256[] memory masks, uint256 count) {
+        address[] memory signers = new address[](signatures.length);
+        masks = new uint256[](signatures.length);
+
+        for (uint256 i = 0; i < signatures.length; i++) {
+            address signer = recoverSigner(operationHash, signatures[i]);
+
+            bool repeated = false;
+            for (uint256 j = 0; j < count; j++) {
+                if (signers[j] == signer) {
+                    repeated = true;
                     break;
                 }
             }
+            if (repeated) continue;
 
-            require(
-                roleSignatureFound,
-                string(abi.encodePacked("Missing signature for role: ", role))
-            );
+            uint256 mask = 0;
+            if (roleBits & 1 != 0 && hasRole(OFFICER_ROLE, signer)) mask |= 1;
+            if (roleBits & 2 != 0 && hasRole(MANAGER_ROLE, signer)) mask |= 2;
+            if (roleBits & 4 != 0 && hasRole(DIRECTOR_ROLE, signer)) mask |= 4;
+            if (roleBits & 8 != 0 && hasRole(COMMISSIONER_ROLE, signer)) mask |= 8;
+
+            signers[count] = signer;
+            masks[count] = mask;
+            count++;
         }
+    }
+
+    // Number of signers holding at least one role in `roleSet`.
+    function _holders(
+        uint256[] memory masks,
+        uint256 count,
+        uint256 roleSet
+    ) internal pure returns (uint256 holders) {
+        for (uint256 i = 0; i < count; i++) {
+            if (masks[i] & roleSet != 0) holders++;
+        }
+    }
+
+    // True when distinct signers can be assigned one-to-one to the required
+    // slots, where need[k] is the number of slots for role k. By Hall's
+    // theorem this holds exactly when, for every set S of needed roles, the
+    // signers holding at least one role in S are at least as many as the
+    // slots of S. With four roles there are at most 15 sets to check.
+    function _canAssign(
+        uint256[] memory masks,
+        uint256 count,
+        uint256[4] memory need
+    ) internal pure returns (bool) {
+        uint256 neededBits = 0;
+        for (uint256 k = 0; k < 4; k++) {
+            if (need[k] > 0) neededBits |= 1 << k;
+        }
+        for (uint256 roleSet = 1; roleSet <= ALL_ROLE_BITS; roleSet++) {
+            if (roleSet & ~neededBits != 0) continue;
+            uint256 slots = 0;
+            for (uint256 k = 0; k < 4; k++) {
+                if (roleSet & (1 << k) != 0) slots += need[k];
+            }
+            if (_holders(masks, count, roleSet) < slots) return false;
+        }
+        return true;
     }
 
     // Helper to recover the signer of a signature
@@ -711,7 +822,19 @@ contract IDRPController is
 
         require(v == 27 || v == 28, "Invalid signature 'v' value");
 
-        return ecrecover(hash, v, r, s);
+        // ecrecover returns address(0) when the values recover no signer.
+        address signer = ecrecover(hash, v, r, s);
+        require(signer != address(0), "Invalid signature");
+        return signer;
+    }
+
+    // Quorum roles are held by accounts that sign, so address(0) can never hold one.
+    function _grantRole(bytes32 role, address account) internal override {
+        require(
+            account != address(0) || _roleIndex(role) == 4,
+            "Invalid signer address"
+        );
+        super._grantRole(role, account);
     }
 
     // Schedule an upgrade with 48h timelock

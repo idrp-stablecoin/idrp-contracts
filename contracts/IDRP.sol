@@ -173,6 +173,7 @@ contract IDRP is
     error ControllerNotSet();
     error SanctionedSender(address sender);
     error SanctionedRecipient(address recipient);
+    error SanctionedSpender(address spender);
     error NotPendingAdmin(address account);
     error NotPendingUpgrader(address account);
     error TransferDelayNotPassed(uint48 schedule);
@@ -570,6 +571,21 @@ contract IDRP is
             }
         }
         super._beforeTokenTransfer(from, to, value);
+    }
+
+    /// @dev Every allowance spend goes through here, including unlimited ones,
+    ///      so a frozen or sanctioned spender cannot move a holder's tokens.
+    function _spendAllowance(
+        address owner,
+        address spender,
+        uint256 value
+    ) internal override {
+        if (frozen[spender]) revert FrozenAccount();
+        address list = sanctionsList;
+        if (list != address(0) && ISanctionsList(list).isSanctioned(spender)) {
+            revert SanctionedSpender(spender);
+        }
+        super._spendAllowance(owner, spender, value);
     }
 
     // Function to withdraw other tokens that might be sent to this contract
