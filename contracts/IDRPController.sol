@@ -597,9 +597,9 @@ contract IDRPController is
         revert("No matching quorum rule found");
     }
 
-    // Has this identifier already executed? The dashboard calls this before it
-    // re-opens a signature request, so signers are never asked to approve an
-    // operation that has already run.
+    // Whether this identifier has executed. Operations executed under the
+    // previous scheme are recorded by digest only, so this returns false for
+    // them; isOperationExecuted answers for both records.
     function isOperationIdentifierUsed(
         string calldata operationIdentifier
     ) external view returns (bool) {
